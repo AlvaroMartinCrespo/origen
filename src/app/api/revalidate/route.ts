@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { isAuthorized } from "@/lib/http";
+import { monitoredOperation } from "@/lib/monitoring/bots-monitor";
 
 /** Revalidacion privada, limitada a rutas locales y con secreto distinto al cron. */
 export async function POST(request: Request) {
@@ -16,9 +17,13 @@ export async function POST(request: Request) {
           .regex(/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)?)?$/),
       })
       .parse(await request.json());
-    revalidatePath(path);
-    revalidatePath("/");
-    revalidatePath("/sitemap.xml");
+    await monitoredOperation("revalidate_content", async () => {
+      revalidatePath(path);
+      revalidatePath("/");
+      revalidatePath("/sitemap.xml");
+      revalidatePath("/feed.xml");
+      revalidatePath("/llms.txt");
+    });
     return Response.json({ revalidated: true }, { headers });
   } catch {
     return Response.json({ error: "Ruta no valida" }, { status: 400, headers });

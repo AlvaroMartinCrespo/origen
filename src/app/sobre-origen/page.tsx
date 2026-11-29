@@ -1,16 +1,33 @@
-import { pageMetadata } from "@/modules/seo";
+import Link from "next/link";
+import { aboutJsonLd, pageMetadata, serializeJsonLd } from "@/modules/seo";
+import { siteConfig } from "@/config/site";
+import { AuthorSignature } from "@/components/author-signature";
 
-export const metadata = pageMetadata(
-  "Sobre Origen y politica editorial",
-  "Como se prepara el contenido de Origen: inteligencia artificial, fuentes, controles de calidad y criterios editoriales.",
-  "/sobre-origen",
-);
+export const metadata = {
+  ...pageMetadata(
+    "Sobre Origen y politica editorial",
+    "Conoce la politica editorial de Origen: como usamos la inteligencia artificial, citamos fuentes, revisamos la calidad y abordamos las correcciones.",
+    "/sobre-origen",
+  ),
+  keywords: [
+    "Origen",
+    "politica editorial",
+    "inteligencia artificial",
+    "fuentes",
+    "correcciones",
+  ],
+};
 
 /** Politica editorial visible, sin atribuciones ni revisiones humanas inventadas. */
 export default function AboutPage() {
   return (
     <article className="article-body">
       <header className="page-heading">
+        <nav className="breadcrumbs" aria-label="Migas de pan">
+          <Link href="/">Origen</Link>
+          <span>/</span>
+          <span aria-current="page">Sobre Origen</span>
+        </nav>
         <h1>Sobre Origen</h1>
         <p className="eyebrow">El proyecto</p>
         <p>Un punto de partida para entender y seguir explorando.</p>
@@ -20,27 +37,30 @@ export default function AboutPage() {
         <p>
           Origen es un proyecto editorial en desarrollo sobre ciencia,
           tecnologia y espacio. Su contenido se genera con inteligencia
-          artificial a partir de material recuperado de fuentes identificadas.
-          No somos los autores de las investigaciones o noticias citadas.
+          artificial sobre actualidad y posibles escenarios de futuro, con las
+          fuentes disponibles. No somos los autores de las investigaciones o
+          noticias citadas.
         </p>
       </section>
       <section>
         <h2>Como se prepara cada pagina</h2>
         <p>
-          Antes de generar un texto se reunen fuentes. Despues se comprueba su
-          estructura, longitud, citas y posible duplicidad. Estos controles
-          automaticos no garantizan la exactitud de cada afirmacion: el
-          contenido puede contener errores y debe contrastarse con las fuentes
-          originales.
+          Se buscan temas actuales y fuentes cuando estan disponibles. Si no las
+          hay, se prepara un analisis de futuro sin inventar referencias.
+          Despues se comprueba su estructura, longitud, citas y posible
+          duplicidad. Estos controles automaticos no garantizan la exactitud de
+          cada afirmacion: el contenido puede contener errores y debe
+          contrastarse con las fuentes originales.
         </p>
       </section>
       <section>
         <h2>Revision y temas sensibles</h2>
         <p>
-          La publicacion automatica esta desactivada durante el arranque. Los
-          temas de salud, finanzas, derecho y politica requieren revision
-          humana. Cada articulo indica si tiene una revision registrada y
-          muestra sus fechas reales de publicacion y actualizacion.
+          Los articulos que superan los controles de calidad se programan para
+          publicacion automatica diaria. Los temas de salud, finanzas, derecho y
+          politica requieren revision humana. Cada articulo indica si tiene una
+          revision registrada y muestra sus fechas reales de publicacion y
+          actualizacion.
         </p>
       </section>
       <section>
@@ -52,14 +72,21 @@ export default function AboutPage() {
           manteniendo la fecha original de publicacion.
         </p>
       </section>
-      <section>
+      <section id="autor">
         <h2>Responsabilidad editorial</h2>
         <p>
-          El proyecto aun no tiene identificados publicamente un responsable
-          editorial ni un canal de contacto. Su publicacion e indexacion
-          definitivas quedan pendientes de completar estos datos.
+          {siteConfig.author.name} es el autor y responsable editorial de
+          Origen. La firma identifica la autoria del proyecto, no una revision
+          humana de cada texto: cada publicacion indica si tiene una revision
+          registrada. El canal publico de correcciones esta pendiente de
+          configurar.
         </p>
+        <AuthorSignature />
       </section>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(aboutJsonLd()) }}
+      />
     </article>
   );
 }

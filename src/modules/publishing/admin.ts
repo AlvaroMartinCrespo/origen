@@ -1,8 +1,9 @@
 import "server-only";
 import { z } from "zod";
-import { adminDatabase } from "@/lib/supabase";
+import { adminDatabase } from "@/lib/firebase";
 import { requireAdmin } from "@/lib/admin-auth";
 import { contentSchema } from "@/types/content";
+import { monitoredOperation } from "@/lib/monitoring/bots-monitor";
 
 /** Listados privados acotados del catalogo, cola y consumo; sin exponer claves ni payloads. */
 export async function getAdminDashboard() {
@@ -10,32 +11,35 @@ export async function getAdminDashboard() {
   const database = adminDatabase();
   const [pages, jobs, usage, metrics] = await Promise.all([
     database
-      .from("pages")
-      .select("id,title,status,quality_score,updated_at")
-      .order("updated_at", { ascending: false })
-      .limit(100),
+      .collection("pages")
+      .select("title", "status", "quality_score", "updated_at")
+      .orderBy("updated_at", "desc")
+      .limit(100)
+      .get(),
     database
-      .from("generation_jobs")
-      .select("id,status,attempts,error_message,created_at")
-      .order("created_at", { ascending: false })
-      .limit(30),
+      .collection("generation_jobs")
+      .select("status", "attempts", "error_message", "created_at")
+      .orderBy("created_at", "desc")
+      .limit(30)
+      .get(),
     database
-      .from("ai_usage")
-      .select("model,input_tokens,output_tokens,created_at")
-      .gte("created_at", new Date(Date.now() - 86400_000).toISOString())
-      .order("created_at", { ascending: false })
-      .limit(1000),
+      .collection("ai_usage")
+      .select("model", "input_tokens", "output_tokens", "created_at")
+      .where("created_at", ">=", new Date(Date.now() - 86400_000).toISOString())
+      .orderBy("created_at", "desc")
+      .limit(1000)
+      .get(),
     database
-      .from("metrics_daily")
-      .select("impressions,clicks,date")
-      .gte(
+      .collection("metrics_daily")
+      .select("impressions", "clicks", "date")
+      .where(
         "date",
+        ">=",
         new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10),
       )
-      .limit(1000),
+      .limit(1000)
+      .get(),
   ]);
-  if ([pages, jobs, usage, metrics].some((result) => result.error))
-    throw new Error("No se pudo cargar el panel");
   return {
     pages: z
       .array(
@@ -47,7 +51,9 @@ export async function getAdminDashboard() {
           updated_at: z.string(),
         }),
       )
-      .parse(pages.data),
+      .parse(
+        pages.docs.map((document) => ({ ...document.data(), id: document.id })),
+      ),
     jobs: z
       .array(
         z.object({
@@ -58,7 +64,9 @@ export async function getAdminDashboard() {
           created_at: z.string(),
         }),
       )
-      .parse(jobs.data),
+      .parse(
+        jobs.docs.map((document) => ({ ...document.data(), id: document.id })),
+      ),
     usage: z
       .array(
         z.object({
@@ -68,7 +76,7 @@ export async function getAdminDashboard() {
           created_at: z.string(),
         }),
       )
-      .parse(usage.data),
+      .parse(usage.docs.map((document) => document.data())),
     metrics: z
       .array(
         z.object({
@@ -77,22 +85,18 @@ export async function getAdminDashboard() {
           date: z.string(),
         }),
       )
-      .parse(metrics.data),
+      .parse(metrics.docs.map((document) => document.data())),
   };
 }
 
 /** Obtiene contenido completo y controles para que la aprobacion no sea a ciegas. */
 export async function getReviewPage(id: string) {
   await requireAdmin();
-  const { data, error } = await adminDatabase()
-    .from("pages")
-    .select(
-      "id,slug,status,content,page_sources(title,url,accessed_at),quality_checks(check,passed,details)",
-    )
-    .eq("id", z.uuid().parse(id))
-    .maybeSingle();
-  if (error) throw new Error("No se pudo leer la revision", { cause: error });
-  return data
+  const document = await adminDatabase()
+    .collection("pages")
+    .doc(z.uuid().parse(id))
+    .get();
+  return document.exists
     ? z
         .object({
           id: z.string(),
@@ -114,32 +118,65 @@ export async function getReviewPage(id: string) {
             }),
           ),
         })
-        .parse(data)
+        .parse({ ...document.data(), id: document.id })
     : null;
 }
 
-/** Programa una revision autenticada; SQL decide si los controles permiten aprobar. */
+/** Programa una revision humana autenticada si pasan los controles estructurales. */
 export async function approveReviewedPage(
   id: string,
   reviewer: string,
 ): Promise<boolean> {
   await requireAdmin();
-  const { error } = await adminDatabase().rpc("approve_page", {
-    p_page_id: z.uuid().parse(id),
-    p_reviewer: z.string().trim().min(3).max(100).parse(reviewer),
+  const pageId = z.uuid().parse(id);
+  const reviewerName = z.string().trim().min(3).max(100).parse(reviewer);
+  return monitoredOperation("approve_article", async () => {
+    const database = adminDatabase();
+    return database.runTransaction(async (transaction) => {
+      const reference = database.collection("pages").doc(pageId);
+      const document = await transaction.get(reference);
+      if (!document.exists || document.get("status") !== "review") return false;
+      const checks = z
+        .array(z.object({ check: z.string(), passed: z.boolean() }))
+        .parse(document.get("quality_checks"));
+      if (
+        !["schema", "structure", "sources", "duplicate"].every((name) =>
+          checks.some((check) => check.check === name && check.passed),
+        ) ||
+        !checks.some((check) => check.check === "sensitive") ||
+        checks.some((check) => !check.passed && check.check !== "sensitive")
+      )
+        return false;
+      const now = new Date().toISOString();
+      transaction.update(reference, {
+        status: "scheduled",
+        scheduled_at: now,
+        updated_at: now,
+        reviewed_by: reviewerName,
+        last_reviewed_at: now,
+        auto_publish: false,
+      });
+      return true;
+    });
   });
-  return !error;
 }
 
 /** Archiva una pagina sin borrar su historial y devuelve la URL que debe invalidarse. */
 export async function archiveReviewedPage(id: string): Promise<string> {
   await requireAdmin();
-  const { data, error } = await adminDatabase()
-    .from("pages")
-    .update({ status: "archived", updated_at: new Date().toISOString() })
-    .eq("id", z.uuid().parse(id))
-    .select("slug")
-    .single();
-  if (error) throw new Error("No se pudo archivar");
-  return z.object({ slug: z.string() }).parse(data).slug;
+  const pageId = z.uuid().parse(id);
+  return monitoredOperation("archive_article", async () => {
+    const database = adminDatabase();
+    return database.runTransaction(async (transaction) => {
+      const reference = database.collection("pages").doc(pageId);
+      const page = await transaction.get(reference);
+      if (!page.exists) throw new Error("No se pudo archivar");
+      const slug = z.string().parse(page.get("slug"));
+      transaction.update(reference, {
+        status: "archived",
+        updated_at: new Date().toISOString(),
+      });
+      return slug;
+    });
+  });
 }

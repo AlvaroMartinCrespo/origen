@@ -7,6 +7,9 @@ import { approvePage, archivePage } from "../actions";
 
 export const metadata = {
   title: "Revision editorial",
+  description:
+    "Revision privada de contenido, fuentes y controles de calidad de Origen.",
+  alternates: { canonical: null },
   robots: { index: false, follow: false },
 };
 

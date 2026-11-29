@@ -1,8 +1,8 @@
 # Origen
 
-Publicación de contenido con IA, fuentes visibles y navegación temática. Next.js App Router, TypeScript estricto, Supabase y un adaptador Gemini intercambiable.
+Publicación de contenido con IA, fuentes visibles y navegación temática. Next.js App Router, TypeScript estricto, Cloud Firestore y un adaptador Gemini intercambiable.
 
-**Estado:** núcleo funcional local, catálogo inicialmente vacío y publicación sujeta a aprobación humana. No está desplegado ni se han conectado cuentas externas. El detalle de lo terminado y pendiente está en [docs/progress.md](docs/progress.md).
+**Estado:** publicación automática diaria de artículos que superan los controles de calidad; los temas sensibles requieren revisión humana. Pipeline validado con el emulador oficial de Firestore, sin modificar servicios reales. El despliegue y las credenciales de producción se configuran aparte. El detalle está en [docs/progress.md](docs/progress.md).
 
 ## Arranque local
 
@@ -20,10 +20,31 @@ El lockfile es reproducible y solo referencia el registro público. No se cambia
 ## Conectar servicios
 
 1. Configurar en `.env.local` las variables documentadas en [.env.example](.env.example). Nunca versionar este archivo.
-2. Ejecutar [la migración inicial](supabase/migrations/0001_initial.sql) y después [el seed](supabase/seed.sql) en un proyecto Supabase propio, usando su SQL Editor o el flujo de migraciones de Supabase.
-3. Añadir URL y clave pública de Supabase, la clave de servicio exclusiva del servidor y una clave Gemini. Verificar que `GEMINI_MODEL` esté disponible y revisar sus cuotas vigentes.
+2. Crear Cloud Firestore en modo producción con identificador `(default)`. Desplegar las reglas e índices de [firebase.json](firebase.json): `npx firebase-tools deploy --only firestore --project TU_PROJECT_ID`. Esperar a que los índices estén listos; no hacen falta tablas, SQL ni seed.
+3. Configurar `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` y `FIREBASE_PRIVATE_KEY` desde una cuenta de servicio de Firebase Admin, además de `GEMINI_API_KEY`. La clave privada debe incluir el PEM completo y sus saltos de línea, reales o como `\n`. Nunca usar prefijo `NEXT_PUBLIC_` para estas credenciales. Verificar modelo y cuotas vigentes de Gemini.
 4. Generar secretos independientes de al menos 32 caracteres para administración, cron y revalidación. No introducirlos en el código ni compartirlos por chat.
 5. Mantener `INDEXING_ENABLED=false` hasta tener dominio, responsable editorial, contacto y fuentes autorizadas.
+
+## SEO y monitorizacion
+
+El sitio incluye metadatos y tarjetas sociales por pagina, JSON-LD, iconos,
+`/manifest.webmanifest`, `/feed.xml`, `/sitemap.xml`, `/robots.txt` y `/llms.txt`.
+Configurar `NEXT_PUBLIC_SITE_URL` con el dominio definitivo. Los codigos publicos
+`GOOGLE_SITE_VERIFICATION` y `BING_SITE_VERIFICATION` permiten verificar la propiedad;
+el envio del sitemap y la validacion externa siguen siendo pasos manuales.
+Ver [SEO y GEO](docs/seo-geo.md).
+
+Para activar `bots-monitor`, configurar `BOTS_MONITOR_URL`, `BOTS_SHARED_KEY` y,
+opcionalmente, `BOT_NAME` en `.env.local` y en el hosting, y volver a desplegar.
+No se han incluido claves reales. El nombre por defecto es `origen`: cambiarlo crea
+otro bot. La primera ejecucion autenticada lo registra automaticamente.
+
+Se reportan descubrimiento, generacion, publicacion, medicion, aprobacion,
+archivado, revalidacion y generacion manual. Los reportes se esperan, tienen timeout
+de cinco segundos y no interrumpen la aplicacion si el monitor falla. No se envian
+payloads, nombres de revisores ni errores internos; solo estados y contadores.
+Los cron diarios ya cuentan como heartbeat, sin procesos persistentes ni `setInterval`.
+Ver [operaciones](docs/operations.md#bots-monitor).
 
 ## Generar y publicar
 
@@ -33,7 +54,11 @@ npm run generate -- --title 'Un tema concreto y verificable' --topic espacio --s
 
 Las URLs anteriores son ejemplos de sintaxis: deben sustituirse por documentos reales, relacionados y permitidos. El comando recupera fuentes, encola el tema y ejecuta un trabajo pendiente. Si hay trabajos anteriores, puede procesar uno de ellos primero. Nunca publica directamente.
 
-En `/admin`, acceder con `ADMIN_SECRET`, abrir el artículo, leer texto y fuentes y aprobarlo indicando quién lo ha revisado. Los controles fallidos de estructura, fuentes o duplicidad bloquean la aprobación. Después, el cron de publicación cambia el estado a `published`. Ver [operaciones](docs/operations.md).
+Una única tarea diaria de Vercel, `/api/cron/daily`, arranca a partir de las 04:20 UTC y encadena descubrimiento, generación y publicación, sin depender del orden de cron separados. Selecciona actualidad de NASA, SINC y Google News. Si no hay candidatos o fuentes accesibles, prepara un análisis de futuro sin inventar referencias. Los artículos aptos se publican sin atribuirles revisión humana, con un máximo de una entrada por día UTC y revalidación de las rutas SEO. Las fuentes son opcionales, pero se mantienen los controles de estructura, duplicidad y temas sensibles. Una caída de Gemini, falta de cuota o contenido inválido puede impedir publicar ese día.
+
+La firma visible y el SEO identifican a **Alvaro Martin Crespo** como autor. En `src/config/site.ts`, `author.image` admite la ruta local de tu retrato dentro de `public` y `author.social` los perfiles reales `{ name, url }`. Hasta recibir esos datos se muestran iniciales y no se crean enlaces ficticios. El mismo perfil alimenta `Person.sameAs` y la imagen del autor. El comando manual admite omitir `--source` para análisis sin fuentes.
+
+En `/admin`, se pueden revisar y aprobar los temas sensibles indicando quién los ha revisado. Los controles fallidos de estructura, fuentes o duplicidad bloquean la aprobación. Se puede desactivar la programación automática con `pipelineConfig.automaticPublishing=false`. Ver [operaciones](docs/operations.md).
 
 ## Calidad
 
@@ -45,13 +70,19 @@ npm run format:check
 npm run build
 ```
 
-Vitest incluye PostgreSQL embebido para probar la migración, RLS, cuotas, reclamaciones de trabajos y publicación transaccional sin credenciales. GitHub Actions ejecuta estas comprobaciones en cada PR.
+`npm test` ejecuta las pruebas unitarias y omite la suite de Firestore cuando no hay emulador. Para ejecutar la integración real sin credenciales de producción:
+
+```sh
+npx firebase-tools emulators:exec --only firestore --project demo-origen-tests "npm run test:firebase"
+```
+
+La CLI requiere una versión compatible de Java. La integración usa un proyecto `demo-` y verifica reclamaciones concurrentes, cuotas, publicación idempotente, privacidad, descubrimiento y métricas. El emulador no valida los índices compuestos de producción: deben desplegarse y comprobarse en el proyecto real.
 
 ## Organización
 
 - [Arquitectura](docs/architecture.md): fronteras y responsabilidades.
 - [Pipeline](docs/pipeline.md): descubrimiento, generación, revisión y publicación.
-- [Modelo de datos](docs/data-model.md): tablas, seguridad y transacciones.
+- [Modelo de datos](docs/data-model.md): colecciones, seguridad y transacciones.
 - [SEO y GEO](docs/seo-geo.md): renderizado, rastreo y contenido extraíble.
 - [Prompts](docs/prompts.md): versión del contrato editorial.
 - [Plan original](docs/origen_proyecto.md): visión completa, sin modificar.

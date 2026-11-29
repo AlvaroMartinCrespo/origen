@@ -1,45 +1,39 @@
 # Modelo de datos
 
-La fuente de verdad es `supabase/migrations/0001_initial.sql`; el seed solo inserta los tres hubs iniciales y nunca crea noticias ficticias.
+La persistencia activa es Cloud Firestore, base `(default)`. Las colecciones se crean con las primeras escrituras; no hay tablas ni seed que aplicar. Los archivos de `supabase/` son historicos y no se usan en ejecucion. No se han importado datos de ningun servicio remoto.
 
-| Tabla              | Responsabilidad                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------ |
-| `topics`           | Hubs con slug único, nombre, descripción y jerarquía opcional.                                         |
-| `topic_candidates` | Titulares descubiertos, fuente, puntuación, fecha y estado de cola.                                    |
-| `pages`            | Contenido JSON, campos SEO, slug inmutable por convención, hub, estado y fechas reales.                |
-| `page_sources`     | URL, título y fecha de acceso; no expone el texto recuperado.                                          |
-| `page_links`       | Aristas relacionadas, contextuales o de hub, sin autoenlaces. Actualmente se generan las relacionadas. |
-| `page_revisions`   | Instantáneas del contenido y versión de prompt.                                                        |
-| `quality_checks`   | Resultado, explicación y fecha de cada control.                                                        |
-| `generation_jobs`  | Payload privado, deduplicación, intentos, token de reclamación y página resultante.                    |
-| `ai_usage`         | Reserva por intento/modelo y tokens informados por generaciones correctas.                             |
-| `site_settings`    | Configuración persistida y cursor de Search Console.                                                   |
-| `social_posts`     | Base para la futura cola de difusión; aún no tiene worker.                                             |
-| `metrics_daily`    | Impresiones, clics, CTR y posición por página/fecha. `visits` queda nulo si no se mide.                |
+## Colecciones
 
-## Estados
+| Ruta                                  | Identificador y contenido                                                                                       |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `topic_candidates/{id}`               | Hash SHA-256 de la URL; titulo, fuente, puntuacion, fecha y estado de descubrimiento.                           |
+| `generation_jobs/{id}`                | Hash del tema normalizado; payload, estado, intentos, proxima ejecucion y token/fecha de reclamacion.           |
+| `pages/{id}`                          | UUID; slug, tema, contenido, fuentes sin texto original, controles de calidad y fechas de publicacion/revision. |
+| `pages/{id}/revisions/{id}`           | UUID; version de contenido y prompt usados.                                                                     |
+| `page_slugs/{id}`                     | Hash del slug; relacion con `page_id` para resolver URLs y reservar slugs de forma unica.                       |
+| `ai_usage/{id}`                       | UUID; reserva de cuota, trabajo, fecha, modelo y tokens registrados.                                            |
+| `site_settings/ai_budget`             | Reservas diarias utilizadas para serializar el presupuesto global.                                              |
+| `site_settings/search_console_cursor` | Cursor de fecha y fila del importador de Search Console.                                                        |
+| `metrics_daily/{id}`                  | Hash de pagina/fecha; clics, impresiones, CTR y posicion.                                                       |
 
-```text
-candidato descubierto -> queued / rejected
-trabajo pending -> running -> completed
-					   -> pending (reintento) / failed
-pagina review -> scheduled -> published -> archived
-```
+Los temas y limites permanecen en `pipelineConfig`, no en una coleccion sembrada. Las fechas persistidas son cadenas ISO UTC, no valores `Timestamp`. Los relacionados se calculan sobre paginas publicadas del mismo tema; no existe una coleccion `page_links` activa.
 
-El esquema también admite `draft`, reservado para la edición futura. No hay transición de un borrador directamente a publicación desde la interfaz.
+## Estados y calidad
 
-## Seguridad
+`site_settings/daily_discovery` guarda el dia UTC y el trabajo seleccionado; `site_settings/daily_publication`, el dia y slug publicados. Se actualizan en las transacciones respectivas para impedir varios temas o publicaciones diarias por cron concurrentes. Las fuentes son opcionales; una cita inventada sigue fallando calidad.
 
-RLS está habilitada en todas las tablas. `anon` y `authenticated` solo tienen lectura de hubs, páginas publicadas cuya fecha ya ha llegado y sus fuentes/enlaces públicos. Los demás objetos son exclusivos de `service_role`. Las funciones del pipeline revocan ejecución a `PUBLIC`, `anon` y `authenticated`.
+- Trabajos: `pending`, `running`, `completed` o `failed`. La reclamacion caduca a los diez minutos y un token impide que un worker anterior complete la ejecucion recuperada.
+- Paginas: `draft`, `review`, `scheduled`, `published` o `archived`.
+- La generacion guarda como `scheduled` solo contenido no sensible con controles completos y puntuacion suficiente; lo demas queda en `review`.
+- La programacion automatica establece `auto_publish=true`, pero nunca inventa `reviewed_by` ni `last_reviewed_at`.
+- La aprobacion humana deja identidad y fecha reales, y no permite omitir controles estructurales. La sensibilidad es el unico control que puede requerir esa aprobacion explicita.
 
-Las tablas de trabajos y uso nunca se consultan desde el cliente público. Los textos originales recuperados permanecen en payloads privados, cuya retención deberá limitarse antes de aumentar el volumen.
+## Consistencia y acceso
 
-## Funciones transaccionales
+Las operaciones de encolado, reclamacion, reserva de cuota, finalizacion, aprobacion y publicacion usan transacciones. La finalizacion guarda pagina, fuentes, controles, revision, slug y estado del trabajo atomicamente. La publicacion vuelve a comprobar elegibilidad y conserva la primera fecha publica.
 
-- `claim_generation_job`: reclama una unidad y recupera workers caducados sin superar el máximo de intentos.
-- `reserve_ai_request`: reserva presupuesto antes de contactar al proveedor.
-- `complete_generation`: persiste contenido, fuentes, controles y revisión y completa el trabajo con token válido.
-- `approve_page`: exige controles completos y revisor antes de programar.
-- `publish_due_pages`: publica lotes aprobados y registra enlaces relacionados bidireccionales.
+Firebase Admin se ejecuta exclusivamente en servidor y omite las reglas de cliente. Por ello, las consultas publicas exigen `status=published` y `published_at` no futura; las reglas deniegan todo acceso directo al cliente. El panel exige autenticacion antes de consultar documentos privados.
 
-Las pruebas con PGlite ejecutan la migración y comprueban RLS, permisos, cuota, aprobación, finalización atómica, fuentes privadas y conexiones públicas. Eso no sustituye una prueba de integración sobre el Supabase que se vaya a desplegar.
+Los indices compuestos y exclusiones estan versionados en `firestore.indexes.json`; las reglas, en `firestore.rules`. Deben desplegarse al proyecto real y los indices deben terminar de construirse. Los campos grandes de contenido, fuentes, controles y payload no se indexan. El sitemap usa cursores de 500 documentos; los upserts de metricas se dividen en lotes de 450.
+
+La suite de integracion utiliza el emulador oficial y un proyecto `demo-` local, nunca credenciales o datos de produccion. El emulador no exige los indices compuestos de produccion.

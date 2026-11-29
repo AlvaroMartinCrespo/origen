@@ -3,9 +3,14 @@ import { notFound } from "next/navigation";
 import { pipelineConfig } from "@/config/pipeline";
 import { Feed } from "@/components/feed";
 import { getPublishedPages } from "@/modules/publishing";
-import { pageMetadata } from "@/modules/seo";
+import { collectionJsonLd, pageMetadata, serializeJsonLd } from "@/modules/seo";
 
 export const revalidate = 300;
+
+/** Declara los hubs editoriales conocidos sin cerrar futuras rutas de contenido. */
+export function generateStaticParams() {
+  return pipelineConfig.topics.map((topic) => ({ topic: topic.slug }));
+}
 
 /** Metadatos independientes de cada hub y de su paginacion. */
 export async function generateMetadata({
@@ -18,12 +23,18 @@ export async function generateMetadata({
   const { topic: slug } = await params;
   const topic = pipelineConfig.topics.find((entry) => entry.slug === slug);
   if (!topic) notFound();
-  const { page } = await searchParams;
-  return pageMetadata(
-    topic.name,
-    topic.description,
-    `/tema/${topic.slug}${page && page !== "1" ? `?page=${page}` : ""}`,
-  );
+  const page = Number((await searchParams).page ?? 1);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) notFound();
+  return {
+    ...pageMetadata(
+      page > 1 ? `${topic.name}, pagina ${page}` : topic.name,
+      page > 1
+        ? `Pagina ${page}: ${topic.description}`.slice(0, 160)
+        : topic.description,
+      `/tema/${topic.slug}${page > 1 ? `?page=${page}` : ""}`,
+    ),
+    keywords: [topic.name, "Origen", "actualidad", "fuentes originales"],
+  };
 }
 
 /** Hub tematico con enlaces hacia todas sus paginas mediante paginacion. */
@@ -44,7 +55,11 @@ export default async function TopicPage({
   return (
     <>
       <header className="page-heading">
-        <Link href="/">Origen / Temas</Link>
+        <nav className="breadcrumbs" aria-label="Migas de pan">
+          <Link href="/">Origen</Link>
+          <span>/</span>
+          <span aria-current="page">{topic.name}</span>
+        </nav>
         <h1>{topic.name}</h1>
         <p>{topic.description}</p>
       </header>
@@ -53,6 +68,19 @@ export default async function TopicPage({
         page={page}
         hasMore={hasMore}
         basePath={`/tema/${topic.slug}`}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(
+            collectionJsonLd(
+              topic.name,
+              topic.description,
+              `/tema/${topic.slug}${page > 1 ? `?page=${page}` : ""}`,
+              articles,
+            ),
+          ),
+        }}
       />
     </>
   );

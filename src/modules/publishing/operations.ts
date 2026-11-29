@@ -1,15 +1,87 @@
 import "server-only";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { adminDatabase } from "@/lib/supabase";
+import { adminDatabase } from "@/lib/firebase";
+import { pipelineConfig } from "@/config/pipeline";
+import { canPublishAutomatically } from "@/modules/quality";
 
-/** Publica solo paginas programadas tras aprobacion y renueva las rutas dependientes. */
+/** Publica como maximo un articulo por dia UTC, de forma atomica, y renueva sus rutas. */
 export async function publishDuePages() {
-  const { data, error } = await adminDatabase().rpc("publish_due_pages");
-  if (error) throw new Error("No se pudo publicar el lote", { cause: error });
-  const pages = z
-    .array(z.object({ slug: z.string(), topic_slug: z.string() }))
-    .parse(data);
+  const database = adminDatabase();
+  const pages = await database.runTransaction(async (transaction) => {
+    const now = new Date().toISOString();
+    const dailyReference = database.doc("site_settings/daily_publication");
+    const today = now.slice(0, 10);
+    if ((await transaction.get(dailyReference)).get("date") === today)
+      return [];
+    const scheduled = await transaction.get(
+      database
+        .collection("pages")
+        .where("status", "==", "scheduled")
+        .where("scheduled_at", "<=", now)
+        .orderBy("scheduled_at")
+        .limit(5),
+    );
+    const published: { slug: string; topic_slug: string }[] = [];
+    for (const document of scheduled.docs) {
+      if (published.length) break;
+      const page = z
+        .object({
+          slug: z.string(),
+          topic_slug: z.string(),
+          quality_score: z.number(),
+          quality_checks: z.array(
+            z.object({
+              check: z.string(),
+              passed: z.boolean(),
+              details: z.string(),
+            }),
+          ),
+          last_reviewed_at: z.string().nullable(),
+          auto_publish: z.boolean(),
+          content: z.object({ sensitive: z.boolean() }),
+          published_at: z.string().nullable(),
+        })
+        .parse(document.data());
+      const structural =
+        ["schema", "structure", "sources", "duplicate"].every((name) =>
+          page.quality_checks.some(
+            (check) => check.check === name && check.passed,
+          ),
+        ) &&
+        page.quality_checks.some((check) => check.check === "sensitive") &&
+        !page.quality_checks.some(
+          (check) => !check.passed && check.check !== "sensitive",
+        );
+      const automatic =
+        pipelineConfig.automaticPublishing &&
+        page.auto_publish &&
+        !page.content.sensitive &&
+        canPublishAutomatically(page.quality_checks, page.quality_score);
+      if (!automatic && !(page.last_reviewed_at && structural)) {
+        transaction.update(document.ref, {
+          status: "review",
+          auto_publish: false,
+          scheduled_at: null,
+          updated_at: now,
+        });
+        continue;
+      }
+      transaction.update(document.ref, {
+        status: "published",
+        published_at: page.published_at ?? now,
+        updated_at: now,
+      });
+      published.push({ slug: page.slug, topic_slug: page.topic_slug });
+    }
+    if (published.length)
+      transaction.set(dailyReference, {
+        date: today,
+        slug: published[0].slug,
+        published_at: now,
+      });
+    return published;
+  });
   for (const page of pages) {
     revalidatePath(`/${page.slug}`);
     revalidatePath(`/tema/${page.topic_slug}`);
@@ -17,6 +89,8 @@ export async function publishDuePages() {
   if (pages.length) {
     revalidatePath("/", "layout");
     revalidatePath("/sitemap.xml");
+    revalidatePath("/feed.xml");
+    revalidatePath("/llms.txt");
   }
   return { published: pages.length };
 }

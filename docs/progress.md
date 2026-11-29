@@ -6,10 +6,10 @@ Este registro distingue código existente, comprobaciones locales e integracione
 
 - [x] Next.js, TypeScript estricto, ESLint, Prettier, dependencias locales y lockfile público.
 - [x] Módulos de dominio, configuración centralizada y estilos exclusivamente SCSS.
-- [x] Migración inicial, seed idempotente, RLS y permisos explícitos.
-- [x] Pruebas de PostgreSQL embebido y CI de lint, formato, tipos, tests y build.
+- [x] Firebase Admin y Firestore como persistencia activa; reglas cerradas e índices versionados. SQL anterior conservado solo como histórico.
+- [x] Pruebas con el emulador oficial de Firestore y comprobaciones locales de lint, formato, tipos, tests y build.
 - [x] README, arquitectura, operaciones, modelo y ADR.
-- [ ] Aplicar en Supabase remoto y verificar PostgREST con claves reales.
+- [ ] Desplegar reglas/índices en Firebase real y verificar los permisos de la cuenta de servicio.
 - [ ] Desplegar Vercel, conectar dominio y comprobar seguridad de producción.
 
 ## Fase 1: núcleo manual
@@ -20,22 +20,24 @@ Este registro distingue código existente, comprobaciones locales e integracione
 - [x] Canonical, metadatos, robots, sitemap, llms.txt y fechas reales.
 - [x] Configuración de redes para pie y sameAs sin perfiles ficticios.
 - [ ] Conectar credenciales y generar/revisar/publicar una página real de extremo a extremo.
-- [ ] Identificar responsable, canal de correcciones y perfiles reales.
+- [x] Identificar a Alvaro Martin Crespo como autor y responsable editorial en la firma y el SEO.
+- [ ] Recibir retrato real, perfiles sociales y canal público de correcciones.
 - [ ] Validar rich results, rendimiento y Core Web Vitals con contenido real.
 
 ## Fase 2: automatización
 
-- [x] RSS de NASA y Agencia SINC, candidatos recientes y espera de dos fuentes relacionadas.
+- [x] RSS de NASA, Agencia SINC y Google News; candidatos recientes y respaldo de análisis de futuro sin fuentes obligatorias.
 - [x] Deduplicación léxica, prioridad por actualidad y brief estructurado.
 - [x] Cola con idempotencia, cuota atómica, reintentos, recuperación y fencing de workers.
-- [x] Calidad obligatoria y revisión humana de todas las generaciones.
+- [x] Calidad obligatoria, programación automática de contenido apto y revisión humana de temas sensibles.
 - [x] Programación y publicación transaccional con revalidación.
-- [x] Red relacionada bidireccional persistida y destinos públicos.
+- [x] Relacionados por tema calculados sobre destinos publicados.
 - [ ] Añadir Google Trends y eventos de Wikipedia tras acordar alcance y condiciones de acceso.
 - [ ] Duplicidad semántica y deduplicación sobre todo el catálogo, no solo las últimas 500 páginas.
 - [ ] Enlaces contextuales naturales en párrafos y auditoría de red a escala.
 - [ ] Editor con revisiones atómicas para corregir páginas sin operar directamente en base de datos.
-- [ ] Probar pipeline con cron, proveedor y Supabase reales antes de habilitar publicación automática de bajo riesgo.
+- [x] Pipeline automático validado en Firestore Emulator con proveedor y descargas simulados, incluidas concurrencia, cuotas y exclusión de contenido no apto.
+- [ ] Verificar el recorrido con cron de Vercel, Gemini, Firebase y monitor reales tras configurar el despliegue.
 
 ## Fase 3: medición
 
@@ -55,6 +57,6 @@ Este registro distingue código existente, comprobaciones locales e integracione
 
 ## Próximo paso verificable
 
-Configurar Supabase y Gemini, aplicar migración/seed y publicar **una sola página** desde el comando manual tras revisar sus fuentes. Ese recorrido permite contrastar los contratos reales antes de ampliar descubrimiento o automatizar la publicación.
+Configurar Firebase, Gemini, cron y monitor; desplegar reglas e índices y volver a desplegar Vercel. Generar y comprobar **una sola página** real antes de dejar actuar al cron diario. El contenido apto se programa sin revisión manual; los controles no se omiten para asegurar publicaciones.
 
-No se han creado proyectos externos, gastado cuota de IA, publicado artículos, habilitado indexación ni enviado publicaciones sociales.
+No se han creado proyectos externos, gastado cuota de IA, publicado artículos en producción, habilitado indexación ni enviado publicaciones sociales. Las publicaciones de prueba solo existen en el emulador local.

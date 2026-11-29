@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { pipelineConfig } from "@/config/pipeline";
+import { siteConfig } from "@/config/site";
 import { Feed } from "@/components/feed";
 import { getPublishedPages } from "@/modules/publishing";
-import { pageMetadata } from "@/modules/seo";
+import { collectionJsonLd, pageMetadata, serializeJsonLd } from "@/modules/seo";
 
 export const revalidate = 300;
 
@@ -14,11 +15,14 @@ export async function generateMetadata({
 }: {
   /** Parametros de listado. */ searchParams: Promise<{ page?: string }>;
 }) {
-  const { page } = await searchParams;
+  const page = Number((await searchParams).page ?? 1);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000) notFound();
   return pageMetadata(
-    "Actualidad con contexto",
-    "Ciencia, tecnologia y espacio: las ultimas publicaciones de Origen, conectadas y con fuentes.",
-    page && page !== "1" ? `/?page=${page}` : "/",
+    page > 1 ? `Publicaciones, pagina ${page}` : "Actualidad con contexto",
+    page > 1
+      ? `Pagina ${page} de publicaciones de Origen. Descubre mas noticias de ciencia, tecnologia y espacio, con contexto y enlaces a las fuentes originales.`
+      : siteConfig.description,
+    page > 1 ? `/?page=${page}` : "/",
   );
 }
 
@@ -67,6 +71,19 @@ export default async function Home({
         </div>
         <Feed articles={articles} page={page} hasMore={hasMore} />
       </section>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(
+            collectionJsonLd(
+              "Publicaciones de Origen",
+              siteConfig.description,
+              page > 1 ? `/?page=${page}` : "/",
+              articles,
+            ),
+          ),
+        }}
+      />
     </>
   );
 }

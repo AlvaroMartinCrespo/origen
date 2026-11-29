@@ -1,6 +1,15 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
+/** Las URLs inexistentes no deben heredar el titulo ni la indexacion de portada. */
+export const metadata = {
+  title: "Pagina no encontrada",
+  description:
+    "La pagina solicitada no existe o no se ha publicado. Consulta las publicaciones y temas de Origen.",
+  alternates: { canonical: null },
+  robots: { index: false, follow: false },
+};
+
 /** Respuesta real 404 con una salida hacia el catalogo. */
 export default function NotFound() {
   return (

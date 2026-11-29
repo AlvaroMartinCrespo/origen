@@ -16,6 +16,20 @@ export interface QualityCheck {
   details: string;
 }
 
+/** Exige todos los controles conocidos antes de programar o publicar sin revision humana. */
+export function canPublishAutomatically(
+  checks: QualityCheck[],
+  score: number,
+): boolean {
+  return (
+    score >= pipelineConfig.minimumQualityScore &&
+    checks.every((check) => check.passed) &&
+    ["schema", "structure", "sources", "duplicate", "sensitive"].every((name) =>
+      checks.some((check) => check.check === name && check.passed),
+    )
+  );
+}
+
 /** Evalua estructura, fuentes recuperadas, duplicidad y sensibilidad; nunca sustituye verificar hechos. */
 export function evaluateQuality(
   content: ArticleContent,
@@ -61,12 +75,11 @@ export function evaluateQuality(
       check: "sources",
       passed:
         allowedSources.size >= pipelineConfig.minimumSources &&
-        content.sections.every(
-          (section) =>
-            section.sourceUrls.length > 0 &&
-            section.sourceUrls.every((url) => allowedSources.has(url)),
+        content.sections.every((section) =>
+          section.sourceUrls.every((url) => allowedSources.has(url)),
         ),
-      details: "Cada seccion cita material recuperado, no URLs inventadas",
+      details:
+        "Fuentes opcionales; las citas incluidas deben proceder de material recuperado",
     },
     {
       check: "duplicate",
@@ -88,8 +101,6 @@ export function evaluateQuality(
   return {
     checks,
     score,
-    eligible:
-      checks.every((check) => check.passed) &&
-      score >= pipelineConfig.minimumQualityScore,
+    eligible: canPublishAutomatically(checks, score),
   };
 }

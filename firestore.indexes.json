@@ -1,0 +1,73 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "generation_jobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "run_after", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "generation_jobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "locked_at", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pages",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "published_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pages",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "topic_slug", "order": "ASCENDING" },
+        { "fieldPath": "published_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pages",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "scheduled_at", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "topic_candidates",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "score", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "pages", "fieldPath": "content", "indexes": [] },
+    { "collectionGroup": "pages", "fieldPath": "page_sources", "indexes": [] },
+    {
+      "collectionGroup": "pages",
+      "fieldPath": "quality_checks",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "generation_jobs",
+      "fieldPath": "payload",
+      "indexes": []
+    },
+    { "collectionGroup": "revisions", "fieldPath": "content", "indexes": [] },
+    {
+      "collectionGroup": "site_settings",
+      "fieldPath": "reservations",
+      "indexes": []
+    }
+  ]
+}

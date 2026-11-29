@@ -3,12 +3,15 @@ import { LockKeyhole, LogOut } from "lucide-react";
 import { isAdmin } from "@/lib/admin-auth";
 import { env } from "@/lib/env";
 import { getAdminDashboard } from "@/modules/publishing";
+import { pageMetadata } from "@/modules/seo";
 import { login, logout } from "./actions";
 
-export const metadata = {
-  title: "Administracion",
-  robots: { index: false, follow: false },
-};
+export const metadata = pageMetadata(
+  "Administracion",
+  "Acceso privado al panel de Origen para revisar articulos, gestionar la cola de generacion y consultar el estado editorial y las metricas del sitio.",
+  "/admin",
+  false,
+);
 
 /** Panel privado; nunca ejecuta consultas privilegiadas antes de autenticar. */
 export default async function AdminPage({

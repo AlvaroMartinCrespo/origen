@@ -2,7 +2,7 @@
 
 ## Estado
 
-Aceptada para el núcleo inicial. Alojamiento y base de datos remota pendientes de configurar.
+Sustituida en persistencia por [ADR 0003](0003-firestore-publicacion-automatica.md). Se conserva como decisión histórica del núcleo inicial.
 
 ## Contexto
 

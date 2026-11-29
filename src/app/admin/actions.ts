@@ -34,7 +34,7 @@ export async function logout(): Promise<void> {
   redirect("/admin");
 }
 
-/** Programa una pagina revisada; la funcion SQL vuelve a comprobar los controles. */
+/** Programa una pagina revisada; la transaccion vuelve a comprobar los controles. */
 export async function approvePage(form: FormData): Promise<void> {
   await requireAdmin();
   const id = z.uuid().parse(form.get("id"));
@@ -57,5 +57,7 @@ export async function archivePage(form: FormData): Promise<void> {
   revalidatePath(`/${await archiveReviewedPage(id)}`);
   revalidatePath("/", "layout");
   revalidatePath("/sitemap.xml");
+  revalidatePath("/feed.xml");
+  revalidatePath("/llms.txt");
   redirect("/admin");
 }

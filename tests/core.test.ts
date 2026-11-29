@@ -1,50 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { slugify, similarity } from "@/lib/text";
-import { evaluateQuality } from "@/modules/quality";
-import {
-  contentSchema,
-  webUrlSchema,
-  type ArticleContent,
-} from "@/types/content";
-
-/** Genera un articulo valido y suficientemente extenso sin depender de APIs. */
-export function articleFixture(): ArticleContent {
-  return {
-    title: "Como se exploran nuevos planetas del sistema solar",
-    metaTitle: "Como se exploran nuevos planetas",
-    metaDescription:
-      "Una explicacion de las tecnicas de observacion y los instrumentos utilizados en la exploracion de planetas.",
-    answerSummary:
-      "La exploracion de planetas combina telescopios, sondas y observaciones repetidas para contrastar las mediciones de los instrumentos.",
-    sections: [
-      "Como se observa un planeta",
-      "Que instrumentos se utilizan",
-      "Que limites tienen las observaciones",
-    ].map((heading) => ({
-      heading,
-      paragraphs: [
-        "La observacion permite comparar mediciones mediante instrumentos calibrados y contrastar los resultados con otras fuentes independientes. ".repeat(
-          10,
-        ),
-      ],
-      sourceUrls: ["https://science.nasa.gov/", "https://www.esa.int/"],
-    })),
-    faq: [],
-    entities: ["NASA", "ESA"],
-    relatedTopics: ["Astronomia"],
-    sensitive: false,
-  };
-}
-
-/** Fuentes de prueba que simulan material ya recuperado. */
-const sources = ["https://science.nasa.gov/", "https://www.esa.int/"].map(
-  (url) => ({
-    title: "Observacion",
-    url,
-    text: "Material contrastado de observacion planetaria. ".repeat(8),
-    accessedAt: "2026-01-01T00:00:00Z",
-  }),
-);
+import { canPublishAutomatically, evaluateQuality } from "@/modules/quality";
+import { contentSchema, webUrlSchema } from "@/types/content";
+import { articleFixture, sourceFixtures as sources } from "./fixtures";
 
 describe("URLs y contratos", () => {
   it("normaliza acentos sin generar segmentos vacios accidentales", () => {
@@ -65,6 +23,19 @@ describe("barrera editorial", () => {
   it("acepta estructura valida con fuentes recuperadas", () => {
     expect(evaluateQuality(articleFixture(), sources, []).eligible).toBe(true);
   });
+  it("permite publicar sin fuentes pero no con referencias inventadas", () => {
+    const article = articleFixture();
+    const withoutReferences = {
+      ...article,
+      sections: article.sections.map((section) => ({
+        ...section,
+        sourceUrls: [],
+      })),
+    };
+    expect(contentSchema.safeParse(withoutReferences).success).toBe(true);
+    expect(evaluateQuality(withoutReferences, [], []).eligible).toBe(true);
+    expect(evaluateQuality(article, [], []).eligible).toBe(false);
+  });
   it("bloquea citas inventadas, duplicados y temas sensibles", () => {
     const article = articleFixture();
     expect(evaluateQuality(article, [], []).eligible).toBe(false);
@@ -81,5 +52,32 @@ describe("barrera editorial", () => {
     expect(
       evaluateQuality({ ...article, sensitive: true }, sources, []).eligible,
     ).toBe(false);
+  });
+});
+
+describe("publicacion automatica", () => {
+  it("permite un articulo apto sin inventar una revision humana", () => {
+    const quality = evaluateQuality(articleFixture(), sources, []);
+    expect(canPublishAutomatically(quality.checks, quality.score)).toBe(true);
+  });
+  it("bloquea controles ausentes, fallidos y puntuaciones insuficientes", () => {
+    const quality = evaluateQuality(articleFixture(), sources, []);
+    expect(canPublishAutomatically([], 100)).toBe(false);
+    expect(
+      canPublishAutomatically(
+        quality.checks.filter((check) => check.check !== "sources"),
+        100,
+      ),
+    ).toBe(false);
+    expect(
+      canPublishAutomatically(
+        quality.checks.map((check) => ({
+          ...check,
+          passed: check.check !== "sensitive",
+        })),
+        100,
+      ),
+    ).toBe(false);
+    expect(canPublishAutomatically(quality.checks, 80)).toBe(false);
   });
 });

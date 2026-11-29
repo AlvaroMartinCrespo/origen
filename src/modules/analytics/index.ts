@@ -1,7 +1,7 @@
 import "server-only";
 import { createSign } from "node:crypto";
 import { z } from "zod";
-import { adminDatabase } from "@/lib/supabase";
+import { adminDatabase, documentKey } from "@/lib/firebase";
 import { env } from "@/lib/env";
 import { siteConfig } from "@/config/site";
 
@@ -44,22 +44,17 @@ async function searchConsoleToken(): Promise<string> {
 export async function measureSearchConsole() {
   if (!env.SEARCH_CONSOLE_PROPERTY) return { status: "not-configured" };
   const database = adminDatabase();
-  const { data: saved, error: stateError } = await database
-    .from("site_settings")
-    .select("value")
-    .eq("key", "search_console_cursor")
-    .maybeSingle();
-  if (stateError)
-    throw new Error("No se pudo leer el cursor de medicion", {
-      cause: stateError,
-    });
+  const cursorRef = database
+    .collection("site_settings")
+    .doc("search_console_cursor");
+  const saved = await cursorRef.get();
   const stored = z
     .object({
       start: z.string(),
       end: z.string(),
       offset: z.number().int().nonnegative(),
     })
-    .safeParse(saved?.value);
+    .safeParse(saved.get("value"));
   const end = new Date(Date.now() - 3 * 86400_000).toISOString().slice(0, 10);
   const start = new Date(Date.now() - 9 * 86400_000).toISOString().slice(0, 10);
   const cursor =
@@ -118,22 +113,20 @@ export async function measureSearchConsole() {
         validRows.map((row) => new URL(row.keys[1]).pathname.slice(1)),
       ),
     ];
-    const { data: pages, error: pageError } = await database
-      .from("pages")
-      .select("id,slug")
-      .in("slug", slugs);
-    if (pageError)
-      throw new Error("No se pudieron resolver las paginas de metricas", {
-        cause: pageError,
-      });
+    const pages = await database.getAll(
+      ...slugs.map((slug) =>
+        database.collection("page_slugs").doc(documentKey(slug)),
+      ),
+    );
     const pageIds = new Map(
-      z
-        .array(z.object({ id: z.string().uuid(), slug: z.string() }))
-        .parse(pages)
-        .map((page) => [page.slug, page.id]),
+      pages
+        .filter((page) => page.exists)
+        .map((page) => [page.id, z.string().parse(page.get("page_id"))]),
     );
     const metrics = validRows.flatMap((row) => {
-      const pageId = pageIds.get(new URL(row.keys[1]).pathname.slice(1));
+      const pageId = pageIds.get(
+        documentKey(new URL(row.keys[1]).pathname.slice(1)),
+      );
       return pageId
         ? [
             {
@@ -147,14 +140,17 @@ export async function measureSearchConsole() {
           ]
         : [];
     });
-    if (metrics.length) {
-      const { error } = await database
-        .from("metrics_daily")
-        .upsert(metrics, { onConflict: "page_id,date" });
-      if (error)
-        throw new Error("No se pudieron guardar las metricas", {
-          cause: error,
-        });
+    for (let offset = 0; offset < metrics.length; offset += 450) {
+      const batch = database.batch();
+      for (const metric of metrics.slice(offset, offset + 450)) {
+        batch.set(
+          database
+            .collection("metrics_daily")
+            .doc(documentKey(`${metric.page_id}/${metric.date}`)),
+          metric,
+        );
+      }
+      await batch.commit();
     }
     imported = metrics.length;
   }
@@ -162,12 +158,6 @@ export async function measureSearchConsole() {
     ...cursor,
     offset: result.rows.length === 1000 ? cursor.offset + 1000 : 0,
   };
-  const { error } = await database
-    .from("site_settings")
-    .upsert({ key: "search_console_cursor", value: next });
-  if (error)
-    throw new Error("No se pudo guardar el cursor de medicion", {
-      cause: error,
-    });
+  await cursorRef.set({ value: next });
   return { status: next.offset ? "partial" : "completed", imported, ...next };
 }

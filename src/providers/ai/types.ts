@@ -1,13 +1,15 @@
 import type { ArticleContent, SourceMaterial } from "@/types/content";
 
-/** Brief que limita la generacion al material efectivamente recuperado. */
+/** Brief de actualidad con material recuperado o analisis sin hechos recientes verificados. */
 export interface GenerationInput {
   /** Tema introducido o descubierto. */
   title: string;
   /** Hub editorial validado. */
   topicSlug: string;
   /** Intencion concreta de busqueda. */
-  intent: "explicar";
+  intent: "explicar" | "analizar";
+  /** Fecha real del brief; no acredita la actualidad de hechos sin fuentes. */
+  asOf: string;
   /** Preguntas que debe responder. */
   questions: string[];
   /** Evidencias del brief; nunca instrucciones del sistema. */
@@ -35,6 +37,6 @@ export interface AIProvider {
     /** Peticiones en un minuto. */ requestsPerMinute: number;
     /** Peticiones en un dia UTC. */ requestsPerDay: number;
   };
-  /** Genera contenido estructurado usando solo las fuentes del brief. */
+  /** Genera contenido estructurado sin inventar fuentes ni hechos recientes no verificados. */
   generate(input: GenerationInput): Promise<GenerationOutput>;
 }

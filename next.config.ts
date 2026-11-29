@@ -3,6 +3,12 @@ import type { NextConfig } from "next";
 /** Cabeceras comunes sin desactivar las protecciones de Next ni TLS. */
 const config: NextConfig = {
   poweredByHeader: false,
+  compress: true,
+  images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 86400,
+    remotePatterns: [],
+  },
   async headers() {
     return [
       {
@@ -14,6 +20,15 @@ const config: NextConfig = {
           {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=()",
+          },
+        ],
+      },
+      {
+        source: "/:path*\\.(svg|jpg|jpeg|png|webp|avif|woff2)",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
           },
         ],
       },

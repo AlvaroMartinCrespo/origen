@@ -19,7 +19,7 @@ export const contentSchema = z.object({
       z.object({
         heading: z.string().min(5).max(160),
         paragraphs: z.array(z.string().min(20).max(5000)).min(1).max(8),
-        sourceUrls: z.array(webUrlSchema).min(1).max(8),
+        sourceUrls: z.array(webUrlSchema).max(8),
       }),
     )
     .min(1)

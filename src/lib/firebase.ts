@@ -1,10 +1,16 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { env, requireEnv } from "@/lib/env";
 
 /** Indica si el catalogo tiene un proyecto de Firebase configurado. */
 export const hasDatabase = Boolean(env.FIREBASE_PROJECT_ID);
+
+/** Genera identificadores deterministas sin barras para deduplicar URLs y slugs. */
+export function documentKey(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
 
 /** Reutiliza Firestore en el servidor; admite credenciales del entorno de Google. */
 export function adminDatabase() {

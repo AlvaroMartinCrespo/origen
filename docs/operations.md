@@ -2,59 +2,48 @@
 
 ## Despliegue inicial
 
-1. Crear proyectos propios de Supabase y Vercel. No hay ningún despliegue realizado desde este repositorio.
-2. Aplicar migración y seed. Configurar las variables en el servidor según `.env.example`.
-3. Verificar que la clave de servicio no usa prefijo `NEXT_PUBLIC_` ni aparece en bundles del navegador.
+1. Crear Cloud Firestore en modo producción con identificador `(default)` y un proyecto Vercel. No se ha desplegado ningún servicio desde este repositorio.
+2. Desplegar reglas e índices: `npx firebase-tools deploy --only firestore --project TU_PROJECT_ID`. Esperar a que estén construidos. Las colecciones se crean al escribir; no se ejecuta SQL ni seed.
+3. Configurar en local y Vercel `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, Gemini y los secretos de `.env.example`. La cuenta necesita permisos de lectura/escritura en Firestore. No usar prefijo `NEXT_PUBLIC_` ni publicar el JSON de servicio. La clave PEM admite saltos reales o `\n`.
 4. Definir `NEXT_PUBLIC_SITE_URL` con dominio final y HTTPS, no la URL de una preview.
 5. Mantener indexación desactivada hasta completar responsable editorial, contacto, permisos de fuentes y revisión de contenido.
 6. Confirmar las cuotas vigentes de Gemini y el plan de Vercel. Hobby puede no permitir uso comercial y limita la frecuencia del cron.
 
 ## Cron
 
-`vercel.json` programa una ejecución diaria por endpoint, en UTC:
+`vercel.json` programa dos tareas diarias, en UTC:
 
-| Hora  | Operación                                               |
-| ----- | ------------------------------------------------------- |
-| 04:00 | Descubrir candidatos y buscar dos fuentes relacionadas. |
-| 04:10 | Generar como máximo un trabajo pendiente.               |
-| 04:20 | Publicar hasta cinco páginas previamente aprobadas.     |
-| 05:00 | Importar un lote de métricas.                           |
+| Hora  | Operación                                                  |
+| ----- | ---------------------------------------------------------- |
+| 04:20 | `/api/cron/daily`: descubrir, generar y publicar en orden. |
+| 05:00 | `/api/cron/measure`: importar un lote de métricas.         |
 
 Vercel añade `Authorization: Bearer CRON_SECRET` si el secreto está configurado. No se permite ejecutar estos endpoints sin él. Con esta frecuencia, un backlog de más de una generación tarda varios días en vaciarse: aumentar frecuencia exige revisar plan, costes y presupuesto. Los trabajos no se procesan en un bucle serverless largo.
 
-## Publicación manual controlada
+La tarea editorial tiene `maxDuration=120`; verificar que el plan permite esa duración. Es una única cadena para no depender del orden de invocaciones independientes. Las rutas `/api/cron/discover`, `/api/cron/generate` y `/api/cron/publish` siguen disponibles para ejecuciones manuales autenticadas.
 
-Tras generar, entrar en `/admin`, contrastar texto y fuentes, aprobar indicando revisor y esperar al cron de publicación. Para una operación extraordinaria, ejecutar la ruta de publicación con la credencial cron desde una herramienta local segura, sin escribir el secreto en comandos versionados ni en este documento.
+## Publicación automática y revisión
 
-También puede aprobarse desde el SQL Editor de Supabase, que es una herramienta privilegiada:
+La generación programa automáticamente los artículos que superan los controles. Las fuentes son opcionales y su ausencia no bloquea la publicación; las referencias incluidas sí deben ser reales y recuperadas. El cron publica como máximo una entrada por día UTC sin aprobación manual. `pipelineConfig.automaticPublishing=false` desactiva esta vía. Gemini, Firestore, cuota y contenido válido siguen siendo necesarios.
 
-```sql
-select public.approve_page('UUID_DE_PAGINA', 'Nombre del revisor', now());
-```
+Para temas sensibles, entrar en `/admin`, contrastar texto y fuentes y aprobar indicando revisor. Los controles estructurales fallidos no se pueden omitir. No modificar manualmente estados ni controles para eludir esta protección. Los artículos automáticos nunca se marcan como revisados por una persona.
 
-La función rechaza controles obligatorios ausentes o fallidos. No se deben cambiar estados con un `UPDATE` para eludirla.
+Los cron se activan al desplegar en producción en Vercel con `CRON_SECRET`; no corren desde `npm run dev`. Para una ejecución extraordinaria, llamar al endpoint autenticado desde una herramienta segura, sin versionar secretos.
 
 ## Incidencias de trabajos
 
-```sql
-select id, status, attempts, error_message, run_after, locked_at
-from public.generation_jobs order by created_at desc limit 30;
-```
+Consultar `/admin` o la colección privada `generation_jobs` en Firebase Console. Sus campos de diagnóstico son `status`, `attempts`, `error_message`, `run_after`, `locked_at` y `claim_token`.
 
 - `idle`: no hay trabajo elegible.
 - `deferred`: presupuesto sin hueco; conserva intentos y espera otra ejecución. El presupuesto diario vuelve a estar disponible a las 00:00 UTC.
 - `retry-or-failed`: consultar el error privado y número de intentos. El contenido inválido no se publica.
 - Worker `running` durante más de diez minutos: la siguiente reclamación puede recuperarlo con un nuevo token.
-- `awaiting-related-sources`: no hay dos documentos relacionados; es un estado seguro, no una generación fallida.
+- `current-topic`: tema actual con fuentes recuperadas; `analysis`: tema actual sin texto verificado; `future-analysis`: respaldo de futuro si no hay candidatos; `already-queued`: ya se reservó la selección de hoy.
 - Descargas rechazadas: revisar dominio autorizado, tamaño, redirecciones, disponibilidad y derechos de uso. No desactivar TLS ni aceptar URLs arbitrarias para sortearlo.
 
 Tras corregir la causa, un operador puede reactivar un trabajo fallido:
 
-```sql
-update public.generation_jobs
-set status = 'pending', attempts = 0, run_after = now(), error_message = null
-where id = 'UUID_DE_TRABAJO' and status = 'failed';
-```
+En Firebase Console, confirmar que su estado es `failed` y establecer `status=pending`, `attempts=0`, `run_after` con una fecha ISO UTC actual y `error_message=null`. No editar una reclamación `running` ni su token.
 
 Esto no borra el consumo ya reservado. No reenviar el mismo tema creando slugs artificialmente distintos.
 
@@ -72,7 +61,7 @@ La integración usa OAuth de solo lectura, lotes de 1.000 filas y cursor persist
 
 ## Archivo y revalidación
 
-El panel permite archivar sin borrar revisiones. Invalida el catálogo, artículo y sitemap; RLS oculta después sus fuentes y conexiones. La API privada `POST /api/revalidate` acepta `{ "path": "/slug" }` con un secreto independiente y rutas locales limitadas.
+El panel permite archivar sin borrar revisiones. Invalida catálogo, artículo, sitemap, RSS y `llms.txt`; las consultas públicas excluyen después la página y sus fuentes. La API privada `POST /api/revalidate` acepta `{ "path": "/slug" }` con un secreto independiente y rutas locales limitadas.
 
 Antes de automatizar poda: acordar un periodo mínimo de observación, consolidación, redirecciones, revisión de enlaces y recuperación. Hoy no se archiva automáticamente por ausencia de impresiones.
 
@@ -80,4 +69,48 @@ Antes de automatizar poda: acordar un periodo mínimo de observación, consolida
 
 Los intentos quedan en `ai_usage`, con tokens de respuestas válidas. Aún no se calculan importes monetarios ni tokens de respuestas inválidas: contrastar el consumo real con el proveedor. Antes de escalar, añadir alertas, retención de payloads/revisiones y reconciliación de costes.
 
-No hay monitorización de cron ausente ni alerta externa configurada. Revisar logs de Vercel y trabajos en el panel mientras se implementa. La difusión social requiere primero elegir redes y permisos; no se envía contenido a terceros automáticamente.
+La monitorización externa está preparada mediante `bots-monitor`; solo se activa al configurar sus variables. Revisar también logs de Vercel y trabajos en el panel. La difusión social requiere primero elegir redes y permisos; no se envía contenido a redes sociales automáticamente.
+
+## bots-monitor
+
+Configurar `BOTS_MONITOR_URL` (URL base HTTPS sin `/api`), `BOTS_SHARED_KEY`
+(la misma clave del servidor del monitor) y `BOT_NAME` (por defecto `origen`)
+en `.env.local` y en el hosting. Nunca versionar claves reales. Volver a desplegar
+tras configurarlas. No se han provisionado credenciales ni se ha probado una llamada
+real al servicio desde este repositorio.
+
+El cliente envía `x-api-key` y `x-bot-name`. La primera petición crea el bot;
+cambiar el nombre crea otro. Cada evento o error actualiza también su señal de vida,
+por lo que los dos cron diarios y sus etapas no necesitan un ping separado ni `setInterval`.
+Existe `reportPing(intervaloEnSegundos)` para un registro inicial con una frecuencia
+distinta: el intervalo solo se aplica al crear el bot, no actualiza bots existentes.
+
+| Acción                     | Origen                           |
+| -------------------------- | -------------------------------- |
+| `daily_editorial_pipeline` | Cadena editorial diaria completa |
+| `discover_topics`          | Cron de descubrimiento           |
+| `generate_article`         | Cron de generación               |
+| `publish_articles`         | Cron de publicación              |
+| `measure_search_console`   | Cron de medición                 |
+| `approve_article`          | Aprobación editorial autenticada |
+| `archive_article`          | Archivado autenticado            |
+| `revalidate_content`       | API privada de revalidación      |
+| `manual_generate_article`  | Comando manual de generación     |
+
+Los reportes usan `await`, timeout de cinco segundos, no siguen redirecciones y
+no propagan fallos del monitor. Sin URL o clave no hacen peticiones. Solo se reportan
+estados y contadores seleccionados, nunca payloads, errores originales, secretos
+ni el nombre del revisor. Para diagnosticar un error se consultan los registros
+privados y trabajos de la aplicación.
+
+`retry-or-failed`, errores parciales de descubrimiento y aprobaciones rechazadas
+producen `/api/error`, aunque la operación conserve su respuesta original. `idle`,
+`deferred`, `already-queued` y los análisis sin fuentes son estados normales y producen `/api/event`.
+Las peticiones no autorizadas no ejecutan acciones ni generan reportes. La integración
+no cambia los estados HTTP existentes.
+
+Tras desplegar, ejecutar un cron autenticado y comprobar su acción en el dashboard.
+Un último error deja el bot en rojo; un éxito posterior lo deja en aviso durante
+24 horas. La ausencia de señales durante el umbral del monitor también lo marca
+como caído. El monitor no sustituye los registros privados ni garantiza que se
+haya ejecutado cada cron individual: los cron comparten la identidad `origen`.

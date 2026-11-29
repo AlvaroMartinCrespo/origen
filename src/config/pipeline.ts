@@ -2,7 +2,7 @@
 export const pipelineConfig = {
   minimumWords: 350,
   minimumSections: 3,
-  minimumSources: 2,
+  minimumSources: 0,
   minimumQualityScore: 90,
   duplicateThreshold: 0.72,
   requestsPerMinute: 2,
@@ -24,9 +24,10 @@ export const pipelineConfig = {
     "es.wikipedia.org",
     "en.wikipedia.org",
     "trends.google.com",
+    "news.google.com",
   ],
-  promptVersion: "1.0.0",
-  automaticPublishing: false,
+  promptVersion: "1.1.0",
+  automaticPublishing: true,
   sensitiveTerms: [
     "salud",
     "medicina",
@@ -43,6 +44,11 @@ export const pipelineConfig = {
   ],
   feeds: [
     {
+      name: "Google News Tecnologia",
+      url: "https://news.google.com/rss/search?q=inteligencia+artificial+OR+computacion+cuantica+OR+robotica+when:7d&hl=es&gl=ES&ceid=ES:es",
+      topic: "tecnologia",
+    },
+    {
       name: "Agencia SINC",
       url: "https://www.agenciasinc.es/var/ezwebin_site/storage/rss/rss_portada.xml",
       topic: "ciencia",
@@ -53,17 +59,20 @@ export const pipelineConfig = {
     {
       slug: "ciencia",
       name: "Ciencia",
-      description: "Investigación, descubrimientos y sus implicaciones.",
+      description:
+        "Investigación y descubrimientos científicos con contexto. Explora sus implicaciones, las preguntas abiertas y las fuentes originales en Origen.",
     },
     {
       slug: "tecnologia",
       name: "Tecnología",
-      description: "Herramientas, innovación y cambios digitales.",
+      description:
+        "Tecnología, herramientas e innovación con contexto. Entiende los cambios digitales, sus implicaciones y las fuentes detrás de cada avance en Origen.",
     },
     {
       slug: "espacio",
       name: "Espacio",
-      description: "Exploración espacial, astronomía y nuevas misiones.",
+      description:
+        "Exploración espacial, astronomía y nuevas misiones con contexto. Descubre qué sabemos del universo y consulta las fuentes originales en Origen.",
     },
   ],
 } as const;

@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildBrief } from "@/modules/generation";
 import { GeminiProvider } from "@/providers/ai/gemini";
 import { isAuthorized } from "@/lib/http";
+import * as environment from "@/lib/env";
+
+vi.mock("server-only", () => ({}));
 
 /** Fuente local suficiente para construir un brief sin red. */
 const source = {
@@ -13,13 +16,20 @@ const source = {
   accessedAt: "2026-01-01T00:00:00.000Z",
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("brief y proveedor", () => {
-  it("rechaza material ausente y hubs no autorizados", () => {
-    expect(() =>
+  it("acepta analisis sin fuentes y rechaza hubs no autorizados", () => {
+    expect(
       buildBrief("Exploracion planetaria", "espacio", [], []),
-    ).toThrow();
+    ).toMatchObject({
+      intent: "analizar",
+      sources: [],
+      asOf: expect.any(String),
+    });
     expect(() =>
       buildBrief("Exploracion planetaria", "finanzas", [source], []),
     ).toThrow();
@@ -37,4 +47,58 @@ describe("brief y proveedor", () => {
     expect(provider.name).toBe("gemini");
     expect(provider.limits.requestsPerDay).toBeGreaterThan(0);
   });
+  it.each([139, 140, 160, 161])(
+    "valida la longitud SEO de una nueva descripcion de %i caracteres",
+    async (length) => {
+      vi.spyOn(environment, "requireEnv").mockReturnValue(
+        "test-key-not-for-production",
+      );
+      const content = {
+        title: "La exploracion planetaria",
+        metaTitle: "La exploracion planetaria",
+        metaDescription: "Contexto sobre exploracion planetaria. "
+          .repeat(5)
+          .slice(0, length),
+        answerSummary: source.text,
+        sections: [
+          {
+            heading: "Como se exploran los planetas",
+            paragraphs: [source.text],
+            sourceUrls: [source.url],
+          },
+        ],
+        faq: [],
+        entities: ["NASA"],
+        relatedTopics: [],
+        sensitive: false,
+      };
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                finishReason: "STOP",
+                content: { parts: [{ text: JSON.stringify(content) }] },
+              },
+            ],
+          }),
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const result = new GeminiProvider().generate(
+        buildBrief("Exploracion planetaria", "espacio", [source], []),
+      );
+      if (length >= 140 && length <= 160) {
+        await expect(result).resolves.toMatchObject({
+          content: { metaDescription: content.metaDescription },
+        });
+      } else {
+        await expect(result).rejects.toThrow();
+      }
+      const request = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(
+        request.generationConfig.responseJsonSchema.properties.metaDescription,
+      ).toMatchObject({ minLength: 140, maxLength: 160 });
+    },
+  );
 });

@@ -1,22 +1,71 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { ArrowUpRight, Orbit } from "lucide-react";
 import { siteConfig } from "@/config/site";
 import { pipelineConfig } from "@/config/pipeline";
-import { organizationJsonLd, serializeJsonLd } from "@/modules/seo";
+import {
+  organizationJsonLd,
+  pageMetadata,
+  serializeJsonLd,
+} from "@/modules/seo";
+import { env } from "@/lib/env";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { themeInitializationScript } from "@/lib/theme";
 import "./globals.scss";
 
 /** Metadatos base heredados por todas las rutas. */
 export const metadata: Metadata = {
+  ...pageMetadata("Actualidad con contexto", siteConfig.description, "/"),
   metadataBase: new URL(siteConfig.url),
   title: {
     default: "Origen | Actualidad con contexto",
     template: "%s | Origen",
   },
   description: siteConfig.description,
-  robots: { index: siteConfig.indexingEnabled, follow: true },
+  applicationName: siteConfig.name,
+  authors: [
+    {
+      name: siteConfig.author.name,
+      url: `${siteConfig.url}${siteConfig.author.path}`,
+    },
+  ],
+  creator: siteConfig.author.name,
+  publisher: siteConfig.name,
+  category: "science and technology",
+  manifest: "/manifest.webmanifest",
+  verification: {
+    google:
+      env.GOOGLE_SITE_VERIFICATION ??
+      "02ecTxwLhEvLLweYDRT8tiMl1AnMb0bPHuFJiu4nNjA",
+    ...(env.BING_SITE_VERIFICATION
+      ? { other: { "msvalidate.01": env.BING_SITE_VERIFICATION } }
+      : {}),
+  },
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  alternates: {
+    canonical: "/",
+    types: { "application/rss+xml": "/feed.xml" },
+  },
+};
+
+/** Colores de la interfaz y viewport adaptable sin deshabilitar zoom. */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f7f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#101b18" },
+  ],
 };
 
 /** Estructura editorial compartida con navegacion accesible y contenido renderizado en servidor. */
@@ -26,7 +75,9 @@ export default function RootLayout({
   return (
     <html lang="es" data-theme="dark" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitializationScript }} />
+        <script
+          dangerouslySetInnerHTML={{ __html: themeInitializationScript }}
+        />
       </head>
       <body>
         <a className="skip-link" href="#contenido">
@@ -78,7 +129,9 @@ export default function RootLayout({
               </a>
             ))}
           </nav>
-          <small>Contenido generado con IA. Fuentes a la vista.</small>
+          <small>
+            Contenido generado con IA. Actualidad y futuro con contexto.
+          </small>
         </footer>
         <script
           type="application/ld+json"

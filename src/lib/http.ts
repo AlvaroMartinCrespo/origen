@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
+import { monitoredOperation } from "@/lib/monitoring/bots-monitor";
 
 /** Comprueba secretos de automatizacion sin autenticar configuraciones vacias. */
 export function isAuthorized(
@@ -16,10 +17,11 @@ export function isAuthorized(
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-/** Ejecuta una operacion privada sin cachear ni exponer errores internos. */
+/** Ejecuta y monitoriza una accion identificada solo tras autenticar, sin cachear errores. */
 export async function cronResponse(
   request: Request,
   operation: () => Promise<unknown>,
+  action: string,
 ): Promise<Response> {
   const headers = {
     "Cache-Control": "no-store",
@@ -28,7 +30,9 @@ export async function cronResponse(
   if (!isAuthorized(request))
     return Response.json({ error: "No autorizado" }, { status: 401, headers });
   try {
-    return Response.json(await operation(), { headers });
+    return Response.json(await monitoredOperation(action, operation), {
+      headers,
+    });
   } catch {
     return Response.json(
       {

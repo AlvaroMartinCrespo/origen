@@ -3,15 +3,26 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { pipelineConfig } from "@/config/pipeline";
 import { displayDate, Feed } from "@/components/feed";
-import { getPublishedPage, getLinkedPages } from "@/modules/publishing";
+import {
+  getPublishedPage,
+  getLinkedPages,
+  getSitemapPages,
+} from "@/modules/publishing";
 import { relatedPages } from "@/modules/linking";
-import { articleJsonLd, pageMetadata, serializeJsonLd } from "@/modules/seo";
+import {
+  absoluteUrl,
+  articleJsonLd,
+  pageMetadata,
+  serializeJsonLd,
+} from "@/modules/seo";
+import { siteConfig } from "@/config/site";
+import { AuthorSignature } from "@/components/author-signature";
 
 export const revalidate = 300;
 
-/** Permite generar y conservar cada articulo bajo demanda, sin precargar todo el catalogo. */
-export function generateStaticParams(): { slug: string }[] {
-  return [];
+/** Prerenderiza articulos publicados conocidos y permite resolver nuevos slugs bajo demanda. */
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return (await getSitemapPages()).map((page) => ({ slug: page.slug }));
 }
 
 /** Comparte una lectura entre metadatos y HTML dentro de la misma peticion. */
@@ -32,11 +43,26 @@ export async function generateMetadata({
   );
   return {
     ...metadata,
+    authors: [
+      {
+        name: siteConfig.author.name,
+        url: absoluteUrl(siteConfig.author.path),
+      },
+    ],
+    keywords: article.content.entities,
+    category: pipelineConfig.topics.find(
+      (topic) => topic.slug === article.topicSlug,
+    )?.name,
     openGraph: {
       ...metadata.openGraph,
       type: "article",
       publishedTime: article.publishedAt,
       modifiedTime: article.updatedAt,
+      authors: [absoluteUrl(siteConfig.author.path)],
+      tags: article.content.entities,
+      section: pipelineConfig.topics.find(
+        (topic) => topic.slug === article.topicSlug,
+      )?.name,
     },
   };
 }
@@ -63,6 +89,8 @@ export default async function ArticlePage({
             <Link href={`/tema/${article.topicSlug}`}>
               {topic?.name ?? article.topicSlug}
             </Link>
+            <span>/</span>
+            <span aria-current="page">{article.content.title}</span>
           </nav>
           <h1>{article.content.title}</h1>
           <p className="article-dates">
@@ -90,16 +118,18 @@ export default async function ArticlePage({
             {section.paragraphs.map((paragraph, paragraphIndex) => (
               <p key={paragraphIndex}>{paragraph}</p>
             ))}
-            <p className="section-sources">
-              Fuentes:{" "}
-              {section.sourceUrls.map((url, sourceIndex) => (
-                <a href={url} key={url} rel="noopener noreferrer">
-                  [{sourceIndex + 1}]{" "}
-                  {article.sources.find((source) => source.url === url)
-                    ?.title ?? new URL(url).hostname}{" "}
-                </a>
-              ))}
-            </p>
+            {section.sourceUrls.length > 0 && (
+              <p className="section-sources">
+                Fuentes:{" "}
+                {section.sourceUrls.map((url, sourceIndex) => (
+                  <a href={url} key={url} rel="noopener noreferrer">
+                    [{sourceIndex + 1}]{" "}
+                    {article.sources.find((source) => source.url === url)
+                      ?.title ?? new URL(url).hostname}{" "}
+                  </a>
+                ))}
+              </p>
+            )}
           </section>
         ))}
         {article.content.faq.length > 0 && (
@@ -114,21 +144,34 @@ export default async function ArticlePage({
           </section>
         )}
         <section className="source-list">
-          <h2>Fuentes consultadas</h2>
-          <ol>
-            {article.sources.map((source) => (
-              <li key={source.url}>
-                <a href={source.url} rel="noopener noreferrer">
-                  {source.title}
-                </a>
-                <span>Consultada el {displayDate(source.accessedAt)}</span>
-              </li>
-            ))}
-          </ol>
+          <h2>
+            {article.sources.length
+              ? "Fuentes consultadas"
+              : "Sobre este analisis"}
+          </h2>
+          {article.sources.length ? (
+            <ol>
+              {article.sources.map((source) => (
+                <li key={source.url}>
+                  <a href={source.url} rel="noopener noreferrer">
+                    {source.title}
+                  </a>
+                  <span>Consultada el {displayDate(source.accessedAt)}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>
+              Este articulo no incluye fuentes verificadas. Es un analisis de
+              contexto y posibles escenarios futuros, no una confirmacion de
+              hechos recientes.
+            </p>
+          )}
         </section>
         <Link className="text-link" href={`/tema/${article.topicSlug}`}>
           Mas sobre {topic?.name ?? article.topicSlug} →
         </Link>
+        <AuthorSignature />
       </article>
       {related.length > 0 && (
         <section>

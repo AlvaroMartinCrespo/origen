@@ -30,6 +30,16 @@ const envSchema = z.object({
   GOOGLE_CLIENT_EMAIL: optionalValue,
   GOOGLE_PRIVATE_KEY: optionalValue,
   SEARCH_CONSOLE_PROPERTY: optionalValue,
+  /** Verificacion publica de propiedad, distinta de las credenciales de medicion. */
+  GOOGLE_SITE_VERIFICATION: optionalValue,
+  /** Codigo publico de Bing Webmaster Tools. */
+  BING_SITE_VERIFICATION: optionalValue,
+  /** URL del monitor, sin /api. */
+  BOTS_MONITOR_URL: optionalValue,
+  /** Clave compartida de servidor, nunca publica. */
+  BOTS_SHARED_KEY: optionalValue,
+  /** Identidad estable de esta aplicacion en el monitor. */
+  BOT_NAME: z.string().min(1).default("origen"),
   INDEXING_ENABLED: z.enum(["true", "false"]).default("false"),
   VERCEL_ENV: optionalValue,
 });
