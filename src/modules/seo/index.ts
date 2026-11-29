@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { siteConfig } from "@/config/site";
-import { pipelineConfig } from "@/config/pipeline";
+import { resolveTopic } from "@/config/pipeline";
 import type { Article } from "@/types/content";
 
 /** Construye URLs absolutas desde el dominio canonico configurado, nunca desde Host. */
@@ -25,7 +25,7 @@ export function pageMetadata(
       },
     ],
     creator: siteConfig.author.name,
-    keywords: ["Origen", "ciencia", "tecnologia", "espacio"],
+    keywords: ["Origen", "actualidad", "sociedad", "cultura", "contexto"],
     alternates: {
       canonical: absoluteUrl(path),
       types: { "application/rss+xml": absoluteUrl("/feed.xml") },
@@ -230,9 +230,7 @@ export function aboutJsonLd() {
 
 /** Article, migas y FAQ solo cuando corresponden al contenido visible. */
 export function articleJsonLd(article: Article) {
-  const topic = pipelineConfig.topics.find(
-    (entry) => entry.slug === article.topicSlug,
-  );
+  const topic = resolveTopic(article.topicSlug);
   const url = absoluteUrl(`/${article.slug}`);
   return {
     "@context": "https://schema.org",

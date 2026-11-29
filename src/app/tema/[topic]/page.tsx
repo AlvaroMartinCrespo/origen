@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { pipelineConfig } from "@/config/pipeline";
+import { pipelineConfig, resolveTopic } from "@/config/pipeline";
 import { Feed } from "@/components/feed";
 import { getPublishedPages } from "@/modules/publishing";
 import { collectionJsonLd, pageMetadata, serializeJsonLd } from "@/modules/seo";
@@ -21,7 +21,7 @@ export async function generateMetadata({
   /** Pagina del listado. */ searchParams: Promise<{ page?: string }>;
 }) {
   const { topic: slug } = await params;
-  const topic = pipelineConfig.topics.find((entry) => entry.slug === slug);
+  const topic = resolveTopic(slug);
   if (!topic) notFound();
   const page = Number((await searchParams).page ?? 1);
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) notFound();
@@ -46,12 +46,16 @@ export default async function TopicPage({
   /** Paginacion. */ searchParams: Promise<{ page?: string }>;
 }) {
   const { topic: slug } = await params;
-  const topic = pipelineConfig.topics.find((entry) => entry.slug === slug);
+  const topic = resolveTopic(slug);
   if (!topic) notFound();
   const page = Number((await searchParams).page ?? 1);
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) notFound();
   const { articles, hasMore } = await getPublishedPages(page, topic.slug);
-  if (page > 1 && !articles.length) notFound();
+  if (
+    !articles.length &&
+    (page > 1 || !pipelineConfig.topics.some((entry) => entry.slug === slug))
+  )
+    notFound();
   return (
     <>
       <header className="page-heading">

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { pipelineConfig } from "@/config/pipeline";
 import {
   extractSource,
   fetchSourceText,
@@ -9,6 +10,18 @@ import {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("frontera de recuperacion de fuentes", () => {
+  it("autoriza los feeds generalistas y sus paginas sin permitir hosts arbitrarios", () => {
+    for (const feed of pipelineConfig.feeds)
+      expect(() => sourceUrl(feed.url)).not.toThrow();
+    for (const url of [
+      "https://elpais.com/cultura/",
+      "https://www.bbc.com/mundo/",
+      "https://www.dw.com/es/",
+    ]) {
+      expect(() => sourceUrl(url)).not.toThrow();
+    }
+    expect(() => sourceUrl("https://elpais.com.evil.test/noticia")).toThrow();
+  });
   it("espera a tener dos fuentes relacionadas y evita URLs duplicadas", () => {
     const candidate = {
       id: "one",

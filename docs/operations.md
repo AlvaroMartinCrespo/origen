@@ -117,13 +117,18 @@ haya ejecutado cada cron individual: los cron comparten la identidad `origen`.
 
 ## Creacion manual desde administracion
 
-El formulario «Nueva publicacion» de `/admin` permite indicar un titulo y un tema
-y generar un articulo sin esperar al cron. Requiere una sesion de administrador
+El boton «Crear publicacion» de `/admin` genera un articulo sin pedir titulo ni tema
+y sin esperar al cron. Requiere una sesion de administrador
 y las mismas credenciales de Firebase e IA que el proceso diario.
 
 La accion genera solo el trabajo solicitado y publica solo el articulo resultante
 si supera los controles editoriales. El contenido no apto queda en revision.
-No lee ni consume las reservas de seleccion y publicacion diaria: la automatizacion
-de Vercel sigue funcionando. Si hay un titulo duplicado no se vuelve a generar.
+Manual y cron reunen fuentes de actualidad generalista con el mismo descubrimiento.
+Gemini decide el asunto relevante, el titulo y una categoria abierta, evitando titulos
+ya publicados. No hay un catalogo tematico cerrado: las categorias destacadas son navegacion.
+El modo manual no lee ni consume las reservas de seleccion y publicacion diaria:
+la automatizacion de Vercel sigue funcionando. Se persiste el titulo y la categoria
+elegidos por Gemini, nunca el identificador interno de la solicitud.
+Las selecciones autonomas sin una fuente recuperada y citada quedan en revision.
 Las cuotas de IA siguen siendo compartidas; si se agotan, el trabajo queda pendiente
 para una ejecucion posterior. Los estados y errores del trabajo se consultan en la cola.

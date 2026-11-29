@@ -12,37 +12,21 @@ import {
   archiveReviewedPage,
   publishDuePages,
 } from "@/modules/publishing";
-import { enqueueGeneration, runGenerationJob } from "@/modules/jobs";
+import { runGenerationJob } from "@/modules/jobs";
+import { discoverTopics } from "@/modules/discovery";
 import { documentKey } from "@/lib/firebase";
-import { pipelineConfig } from "@/config/pipeline";
 
 /**
- * Genera un articulo autenticado y publica solo ese articulo si supera los controles.
- * @param form Titulo y tema de la publicacion manual.
+ * Descubre actualidad y delega asunto, titulo y categoria en Gemini, sin datos manuales.
  * @returns Redirige al articulo creado o al panel con un resultado publico.
  */
-export async function createPublication(form: FormData): Promise<void> {
+export async function createPublication(): Promise<void> {
   await requireAdmin();
-  const input = z
-    .object({
-      title: z.string().trim().min(12).max(200),
-      topic: z
-        .string()
-        .refine((value) =>
-          pipelineConfig.topics.some((topic) => topic.slug === value),
-        ),
-    })
-    .safeParse({ title: form.get("title"), topic: form.get("topic") });
-  if (!input.success) redirect("/admin?creation=invalid");
   let destination = "/admin?creation=failed";
   try {
-    const queued = await enqueueGeneration(
-      input.data.title,
-      input.data.topic,
-      [],
-    );
-    if (!queued.queued) {
-      destination = "/admin?creation=duplicate";
+    const queued = await discoverTopics(true);
+    if (!queued.queued || !queued.slug) {
+      destination = "/admin?creation=pending";
     } else {
       const result = await runGenerationJob(documentKey(queued.slug));
       if ("pageId" in result) {

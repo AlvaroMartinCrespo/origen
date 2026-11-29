@@ -1,3 +1,5 @@
+import { topicSlugSchema } from "@/types/content";
+
 /** Limites editoriales y operativos; ajustar tras verificar las cuotas del proveedor. */
 export const pipelineConfig = {
   minimumWords: 350,
@@ -25,8 +27,15 @@ export const pipelineConfig = {
     "en.wikipedia.org",
     "trends.google.com",
     "news.google.com",
+    "feeds.elpais.com",
+    "elpais.com",
+    "feeds.bbci.co.uk",
+    "www.bbc.com",
+    "www.bbc.co.uk",
+    "rss.dw.com",
+    "www.dw.com",
   ],
-  promptVersion: "1.1.0",
+  promptVersion: "1.2.0",
   automaticPublishing: true,
   sensitiveTerms: [
     "salud",
@@ -44,6 +53,26 @@ export const pipelineConfig = {
   ],
   feeds: [
     {
+      name: "El Pais Actualidad",
+      url: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada",
+      topic: "actualidad",
+    },
+    {
+      name: "BBC Mundo",
+      url: "https://feeds.bbci.co.uk/mundo/rss.xml",
+      topic: "actualidad",
+    },
+    {
+      name: "DW Actualidad",
+      url: "https://rss.dw.com/rdf/rss-sp-all",
+      topic: "actualidad",
+    },
+    {
+      name: "Google News Actualidad",
+      url: "https://news.google.com/rss?hl=es&gl=ES&ceid=ES:es",
+      topic: "actualidad",
+    },
+    {
       name: "Google News Tecnologia",
       url: "https://news.google.com/rss/search?q=inteligencia+artificial+OR+computacion+cuantica+OR+robotica+when:7d&hl=es&gl=ES&ceid=ES:es",
       topic: "tecnologia",
@@ -56,6 +85,42 @@ export const pipelineConfig = {
     { name: "NASA", url: "https://www.nasa.gov/feed/", topic: "espacio" },
   ],
   topics: [
+    {
+      slug: "actualidad",
+      name: "Actualidad",
+      description:
+        "Los asuntos importantes del momento, con contexto, fuentes y una mirada abierta a lo que sucede en el mundo.",
+    },
+    {
+      slug: "sociedad",
+      name: "Sociedad",
+      description:
+        "Cambios sociales, educación y asuntos públicos para entender cómo vivimos y qué está cambiando.",
+    },
+    {
+      slug: "economia",
+      name: "Economía",
+      description:
+        "Economía y actualidad financiera explicadas con contexto, sin recomendaciones de inversión ni promesas.",
+    },
+    {
+      slug: "cultura",
+      name: "Cultura",
+      description:
+        "Cultura, arte, libros y acontecimientos que ayudan a comprender nuestra sociedad y sus ideas.",
+    },
+    {
+      slug: "deportes",
+      name: "Deportes",
+      description:
+        "Actualidad deportiva, sus protagonistas y su impacto más allá de los resultados.",
+    },
+    {
+      slug: "medio-ambiente",
+      name: "Medio ambiente",
+      description:
+        "Medio ambiente, clima y sostenibilidad con contexto y referencias a las fuentes originales.",
+    },
     {
       slug: "ciencia",
       name: "Ciencia",
@@ -76,3 +141,21 @@ export const pipelineConfig = {
     },
   ],
 } as const;
+
+/**
+ * Resuelve categorias destacadas o cualquier categoria nueva con un slug seguro.
+ * @param slug Segmento tematico de la URL o de un articulo.
+ * @returns Identidad de la categoria, o null si el segmento no es valido.
+ */
+export function resolveTopic(slug: string) {
+  if (!topicSlugSchema.safeParse(slug).success) return null;
+  const known = pipelineConfig.topics.find((topic) => topic.slug === slug);
+  if (known) return known;
+  const label = slug.replaceAll("-", " ");
+  const name = label.charAt(0).toUpperCase() + label.slice(1);
+  return {
+    slug,
+    name,
+    description: `Actualidad sobre ${label}, con contexto, explicaciones y fuentes para comprender los asuntos importantes de este tema en Origen.`,
+  };
+}

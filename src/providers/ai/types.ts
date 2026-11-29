@@ -4,8 +4,10 @@ import type { ArticleContent, SourceMaterial } from "@/types/content";
 export interface GenerationInput {
   /** Tema introducido o descubierto. */
   title: string;
-  /** Hub editorial validado. */
+  /** Categoria editorial abierta, validada como segmento URL. */
   topicSlug: string;
+  /** Permite elegir asunto, titulo y categoria a partir del conjunto de fuentes. */
+  autonomous?: boolean;
   /** Intencion concreta de busqueda. */
   intent: "explicar" | "analizar";
   /** Fecha real del brief; no acredita la actualidad de hechos sin fuentes. */
@@ -20,6 +22,8 @@ export interface GenerationInput {
 
 /** Respuesta comun a cualquier proveedor. */
 export interface GenerationOutput {
+  /** Categoria elegida por el modelo; opcional para adaptadores y trabajos anteriores. */
+  topicSlug?: string;
   /** Contenido validado. */
   content: ArticleContent;
   /** Tokens de entrada informados por el proveedor. */

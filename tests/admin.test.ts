@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   authorize: vi.fn(),
   isAdmin: vi.fn(),
   dashboard: vi.fn(),
-  enqueue: vi.fn(),
+  discover: vi.fn(),
   generate: vi.fn(),
   publish: vi.fn(),
   revalidate: vi.fn(),
@@ -21,9 +21,9 @@ vi.mock("@/lib/firebase", () => ({
   documentKey: (value: string) => `key:${value}`,
 }));
 vi.mock("@/modules/jobs", () => ({
-  enqueueGeneration: mocks.enqueue,
   runGenerationJob: mocks.generate,
 }));
+vi.mock("@/modules/discovery", () => ({ discoverTopics: mocks.discover }));
 vi.mock("@/modules/publishing", () => ({
   approveReviewedPage: vi.fn(),
   archiveReviewedPage: vi.fn(),
@@ -40,14 +40,6 @@ vi.mock("next/navigation", () => ({
 import { createPublication } from "@/app/admin/actions";
 import AdminPage from "@/app/admin/page";
 
-/** Prepara una solicitud valida equivalente al formulario privado. */
-function publicationForm() {
-  const form = new FormData();
-  form.set("title", "El futuro de las misiones espaciales");
-  form.set("topic", "espacio");
-  return form;
-}
-
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.isAdmin.mockResolvedValue(true);
@@ -57,20 +49,18 @@ beforeEach(() => {
     metrics: [],
     usage: [],
   });
-  mocks.enqueue.mockResolvedValue({ queued: true, slug: "misiones" });
+  mocks.discover.mockResolvedValue({ queued: 1, slug: "seleccion-editorial" });
   mocks.generate.mockResolvedValue({ status: "scheduled", pageId: "page-id" });
   mocks.publish.mockResolvedValue({ published: 1 });
 });
 
 describe("creacion manual", () => {
-  it("muestra el formulario privado con titulo, tema y boton de creacion", async () => {
+  it("muestra un unico boton de creacion sin pedir titulo ni tema", async () => {
     const markup = renderToStaticMarkup(
       await AdminPage({ searchParams: Promise.resolve({}) }),
     );
-    expect(markup).toContain('name="title"');
-    expect(markup).toContain('minLength="12"');
-    expect(markup).toContain('name="topic"');
-    expect(markup).toContain('value="espacio"');
+    expect(markup).not.toContain('name="title"');
+    expect(markup).not.toContain('name="topic"');
     expect(markup).toContain("Crear publicacion");
     expect(markup).toContain('aria-busy="false"');
   });
@@ -86,43 +76,23 @@ describe("creacion manual", () => {
 
   it("autoriza antes de encolar o generar", async () => {
     mocks.authorize.mockRejectedValue(new Error("No autorizado"));
-    await expect(createPublication(publicationForm())).rejects.toThrow(
-      "No autorizado",
-    );
-    expect(mocks.enqueue).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["title", "corto"],
-    ["topic", "no-admitido"],
-  ])("rechaza el campo %s invalido", async (field, value) => {
-    const form = publicationForm();
-    form.set(field, value);
-    await expect(createPublication(form)).rejects.toThrow(
-      "/admin?creation=invalid",
-    );
-    expect(mocks.enqueue).not.toHaveBeenCalled();
+    await expect(createPublication()).rejects.toThrow("No autorizado");
+    expect(mocks.discover).not.toHaveBeenCalled();
   });
 
   it("genera y publica solo la solicitud manual sin reservar el dia", async () => {
-    await expect(createPublication(publicationForm())).rejects.toThrow(
+    await expect(createPublication()).rejects.toThrow(
       "/admin/page-id?creation=published",
     );
-    expect(mocks.enqueue).toHaveBeenCalledWith(
-      "El futuro de las misiones espaciales",
-      "espacio",
-      [],
-    );
-    expect(mocks.generate).toHaveBeenCalledWith("key:misiones");
+    expect(mocks.discover).toHaveBeenCalledWith(true);
+    expect(mocks.generate).toHaveBeenCalledWith("key:seleccion-editorial");
     expect(mocks.publish).toHaveBeenCalledWith("page-id");
     expect(mocks.revalidate).toHaveBeenCalledWith("/admin");
   });
 
-  it("no vuelve a generar titulos duplicados", async () => {
-    mocks.enqueue.mockResolvedValue({ queued: false, slug: "misiones" });
-    await expect(createPublication(publicationForm())).rejects.toThrow(
-      "creation=duplicate",
-    );
+  it("no ejecuta otra solicitud si no se ha encolado una nueva", async () => {
+    mocks.discover.mockResolvedValue({ queued: 0 });
+    await expect(createPublication()).rejects.toThrow("creation=pending");
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(mocks.publish).not.toHaveBeenCalled();
   });
@@ -130,7 +100,7 @@ describe("creacion manual", () => {
   it("conserva la revision si el articulo no se publica", async () => {
     mocks.generate.mockResolvedValue({ status: "review", pageId: "page-id" });
     mocks.publish.mockResolvedValue({ published: 0 });
-    await expect(createPublication(publicationForm())).rejects.toThrow(
+    await expect(createPublication()).rejects.toThrow(
       "/admin/page-id?creation=review",
     );
   });
@@ -141,17 +111,13 @@ describe("creacion manual", () => {
     ["idle", "pending"],
   ])("informa del estado %s sin publicar", async (status, message) => {
     mocks.generate.mockResolvedValue({ status });
-    await expect(createPublication(publicationForm())).rejects.toThrow(
-      `creation=${message}`,
-    );
+    await expect(createPublication()).rejects.toThrow(`creation=${message}`);
     expect(mocks.publish).not.toHaveBeenCalled();
   });
 
   it("no expone errores internos al administrador", async () => {
-    mocks.enqueue.mockRejectedValue(new Error("credencial privada"));
-    await expect(createPublication(publicationForm())).rejects.toThrow(
-      "/admin?creation=failed",
-    );
+    mocks.discover.mockRejectedValue(new Error("credencial privada"));
+    await expect(createPublication()).rejects.toThrow("/admin?creation=failed");
     expect(mocks.publish).not.toHaveBeenCalled();
   });
 });

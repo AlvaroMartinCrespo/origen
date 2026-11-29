@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe("brief y proveedor", () => {
-  it("acepta analisis sin fuentes y rechaza hubs no autorizados", () => {
+  it("acepta temas generales y rechaza segmentos tematicos invalidos", () => {
     expect(
       buildBrief("Exploracion planetaria", "espacio", [], []),
     ).toMatchObject({
@@ -30,8 +30,16 @@ describe("brief y proveedor", () => {
       sources: [],
       asOf: expect.any(String),
     });
+    expect(
+      buildBrief("La actualidad de las finanzas", "finanzas", [source], [])
+        .topicSlug,
+    ).toBe("finanzas");
+    expect(
+      buildBrief("Seleccion editorial de actualidad", "actualidad", [], [])
+        .autonomous,
+    ).toBe(true);
     expect(() =>
-      buildBrief("Exploracion planetaria", "finanzas", [source], []),
+      buildBrief("Exploracion planetaria", "../finanzas", [source], []),
     ).toThrow();
     expect(
       buildBrief("Exploracion planetaria", "espacio", [source], []).sources,
@@ -54,6 +62,7 @@ describe("brief y proveedor", () => {
         "test-key-not-for-production",
       );
       const content = {
+        topicSlug: "economia",
         title: "La exploracion planetaria",
         metaTitle: "La exploracion planetaria",
         metaDescription: "Contexto sobre exploracion planetaria. "
@@ -90,6 +99,7 @@ describe("brief y proveedor", () => {
       );
       if (length >= 140 && length <= 160) {
         await expect(result).resolves.toMatchObject({
+          topicSlug: "economia",
           content: { metaDescription: content.metaDescription },
         });
       } else {
@@ -99,6 +109,12 @@ describe("brief y proveedor", () => {
       expect(
         request.generationConfig.responseJsonSchema.properties.metaDescription,
       ).toMatchObject({ minLength: 140, maxLength: 160 });
+      expect(request.systemInstruction.parts[0].text).toContain(
+        "blog generalista",
+      );
+      expect(request.generationConfig.responseJsonSchema.required).toContain(
+        "topicSlug",
+      );
     },
   );
 });

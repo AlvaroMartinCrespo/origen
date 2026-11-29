@@ -7,7 +7,11 @@ import { pipelineConfig } from "@/config/pipeline";
 import { getAIProvider } from "@/providers/ai";
 import { buildBrief } from "@/modules/generation";
 import { evaluateQuality } from "@/modules/quality";
-import { webUrlSchema, type SourceMaterial } from "@/types/content";
+import {
+  topicSlugSchema,
+  webUrlSchema,
+  type SourceMaterial,
+} from "@/types/content";
 import {
   claimGenerationJob,
   completeGeneration,
@@ -19,7 +23,7 @@ import {
 /** Contrato persistido del payload, tambien validado al recuperar trabajos. */
 export const jobPayloadSchema = z.object({
   title: z.string().min(12).max(200),
-  topicSlug: z.string(),
+  topicSlug: topicSlugSchema,
   sources: z
     .array(
       z.object({
@@ -121,11 +125,26 @@ export async function runGenerationJob(jobId?: string) {
       output_tokens: output.outputTokens,
     });
     const quality = evaluateQuality(output.content, payload.sources, titles);
+    const slug = slugify(output.content.title);
+    if (!slug)
+      throw new Error("El titulo generado no permite crear una URL valida");
+    const citedSources = payload.sources.filter((source) =>
+      output.content.sections.some((section) =>
+        section.sourceUrls.includes(source.url),
+      ),
+    );
+    if (brief.autonomous)
+      quality.checks.push({
+        check: "current_sources",
+        passed: citedSources.length > 0,
+        details:
+          "La seleccion autonoma necesita citar al menos una fuente recuperada para publicarse sin revision",
+      });
     return await completeGeneration(job, {
-      slug: slugify(payload.title),
-      topicSlug: payload.topicSlug,
+      slug,
+      topicSlug: topicSlugSchema.parse(output.topicSlug ?? payload.topicSlug),
       content: output.content,
-      sources: payload.sources,
+      sources: brief.autonomous ? citedSources : payload.sources,
       quality,
     });
   } catch (error) {

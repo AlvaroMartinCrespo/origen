@@ -4,7 +4,7 @@ import { env } from "@/lib/env";
 export const siteConfig = {
   name: "Origen",
   description:
-    "Actualidad con contexto sobre ciencia, tecnologia y espacio. Explora descubrimientos, sus implicaciones y las fuentes originales de cada publicacion.",
+    "Los asuntos importantes de actualidad, con contexto y fuentes. Sociedad, cultura, economia, ciencia y cualquier tema que ayude a entender el mundo.",
   url: new URL(env.NEXT_PUBLIC_SITE_URL).origin,
   locale: "es_ES",
   language: "es",

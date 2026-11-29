@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+/** Segmento tematico abierto, apto para URLs y consultas de contenido. */
+export const topicSlugSchema = z
+  .string()
+  .min(2)
+  .max(80)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+
 /** Solo se aceptan enlaces web seguros, nunca protocolos ejecutables. */
 export const webUrlSchema = z
   .url()

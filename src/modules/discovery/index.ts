@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import Parser from "rss-parser";
 import { z } from "zod";
 import { pipelineConfig } from "@/config/pipeline";
@@ -6,22 +7,22 @@ import { adminDatabase, documentKey } from "@/lib/firebase";
 import { similarity, slugify } from "@/lib/text";
 import { enqueueGeneration } from "@/modules/jobs";
 import { existingTitles } from "@/modules/jobs/storage";
-import {
-  fetchSourceText,
-  retrieveSource,
-  sourceUrl,
-  selectSourcePair,
-} from "./sources";
+import { fetchSourceText, retrieveSource, sourceUrl } from "./sources";
 
 export { retrieveSource, sourceUrl } from "./sources";
 
-/** Descubre actualidad y reserva un tema diario; sin candidatos prepara un analisis de futuro. */
-export async function discoverTopics() {
+/**
+ * Reune fuentes recientes para que Gemini elija el asunto, titulo y categoria.
+ * @param manual Omite la reserva diaria para una solicitud autenticada del admin.
+ * @returns Descubrimiento, estado y slug del trabajo autonomo encolado, si existe.
+ */
+export async function discoverTopics(manual = false) {
   const database = adminDatabase();
   const today = new Date().toISOString().slice(0, 10);
   if (
+    !manual &&
     (await database.doc("site_settings/daily_discovery").get()).get("date") ===
-    today
+      today
   ) {
     return { discovered: 0, queued: 0, status: "already-queued", errors: [] };
   }
@@ -118,55 +119,26 @@ export async function discoverTopics() {
             pipelineConfig.duplicateThreshold,
         ),
     );
-  const candidate = available[0];
-  if (candidate) {
-    const pair = selectSourcePair(available);
-    const selected = pair?.[0].id === candidate.id ? pair : [candidate];
-    const results = await Promise.allSettled(
-      selected
-        .filter(
-          (entry) => !entry.source_url.startsWith("https://news.google.com/"),
-        )
-        .map((entry) => retrieveSource(entry.source_url)),
-    );
-    const sources = results.flatMap((result) =>
-      result.status === "fulfilled" ? [result.value] : [],
-    );
-    const result = await enqueueGeneration(
-      candidate.title,
-      candidate.topic_slug,
-      sources,
-      today,
-    );
-    const batch = database.batch();
-    for (const entry of selected) {
-      batch.update(database.collection("topic_candidates").doc(entry.id), {
-        status: "queued",
-      });
-    }
-    await batch.commit();
-    if (result.queued)
-      return {
-        discovered,
-        queued: 1,
-        status: sources.length ? "current-topic" : "analysis",
-        errors,
-      };
-  }
-  const topic =
-    pipelineConfig.topics[
-      Math.floor(Date.now() / 86400_000) % pipelineConfig.topics.length
-    ];
-  const fallback = await enqueueGeneration(
-    `${topic.name}: un avance que podria transformar el futuro (${today})`,
-    topic.slug,
-    [],
-    today,
+  const selected = available
+    .filter((entry) => !entry.source_url.startsWith("https://news.google.com/"))
+    .slice(0, 6);
+  const results = await Promise.allSettled(
+    selected.map((entry) => retrieveSource(entry.source_url)),
+  );
+  const sources = results.flatMap((result) =>
+    result.status === "fulfilled" ? [result.value] : [],
+  );
+  const result = await enqueueGeneration(
+    `Seleccion editorial de actualidad (${manual ? randomUUID() : today})`,
+    "actualidad",
+    sources,
+    manual ? undefined : today,
   );
   return {
     discovered,
-    queued: Number(fallback.queued),
-    status: "future-analysis",
+    queued: Number(result.queued),
+    slug: result.queued ? result.slug : undefined,
+    status: sources.length ? "current-topic" : "future-analysis",
     errors,
   };
 }

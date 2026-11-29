@@ -35,8 +35,8 @@ export default function AboutPage() {
       <section>
         <h2>Que es Origen</h2>
         <p>
-          Origen es un proyecto editorial en desarrollo sobre ciencia,
-          tecnologia y espacio. Su contenido se genera con inteligencia
+          Origen es un blog generalista en desarrollo sobre los asuntos
+          importantes de actualidad. Su contenido se genera con inteligencia
           artificial sobre actualidad y posibles escenarios de futuro, con las
           fuentes disponibles. No somos los autores de las investigaciones o
           noticias citadas.

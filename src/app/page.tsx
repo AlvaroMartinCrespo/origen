@@ -22,7 +22,7 @@ export async function generateMetadata({
   return pageMetadata(
     page > 1 ? `Publicaciones, pagina ${page}` : "Actualidad con contexto",
     page > 1
-      ? `Pagina ${page} de publicaciones de Origen. Descubre mas noticias de ciencia, tecnologia y espacio, con contexto y enlaces a las fuentes originales.`
+      ? `Pagina ${page} de publicaciones de Origen. Descubre los asuntos importantes de actualidad, con contexto y enlaces a las fuentes originales.`
       : siteConfig.description,
     page > 1 ? `/?page=${page}` : "/",
   );
@@ -56,7 +56,7 @@ export default async function Home({
             Origen<span>.</span>
           </h1>
           <p className="masthead-description">
-            Ciencia, tecnología y espacio.
+            Lo importante de la actualidad.
             <br />
             Actualidad para mirar un poco más allá.
           </p>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowDownRight, ArrowLeft, ArrowRight, Orbit } from "lucide-react";
-import { pipelineConfig } from "@/config/pipeline";
+import { resolveTopic } from "@/config/pipeline";
 import type { Article } from "@/types/content";
 
 /** Formatea fechas reales con una zona horaria estable entre servidor y navegador. */
@@ -34,9 +34,7 @@ export function Feed({
               <article className="feed-item">
                 <div className="feed-meta">
                   <Link href={`/tema/${article.topicSlug}`}>
-                    {pipelineConfig.topics.find(
-                      (topic) => topic.slug === article.topicSlug,
-                    )?.name ?? article.topicSlug}
+                    {resolveTopic(article.topicSlug)?.name ?? article.topicSlug}
                   </Link>
                   <time dateTime={article.publishedAt}>
                     {displayDate(article.publishedAt)}

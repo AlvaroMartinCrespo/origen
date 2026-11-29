@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { pipelineConfig } from "@/config/pipeline";
+import { resolveTopic } from "@/config/pipeline";
 import { displayDate, Feed } from "@/components/feed";
 import {
   getPublishedPage,
@@ -50,9 +50,7 @@ export async function generateMetadata({
       },
     ],
     keywords: article.content.entities,
-    category: pipelineConfig.topics.find(
-      (topic) => topic.slug === article.topicSlug,
-    )?.name,
+    category: resolveTopic(article.topicSlug)?.name,
     openGraph: {
       ...metadata.openGraph,
       type: "article",
@@ -60,9 +58,7 @@ export async function generateMetadata({
       modifiedTime: article.updatedAt,
       authors: [absoluteUrl(siteConfig.author.path)],
       tags: article.content.entities,
-      section: pipelineConfig.topics.find(
-        (topic) => topic.slug === article.topicSlug,
-      )?.name,
+      section: resolveTopic(article.topicSlug)?.name,
     },
   };
 }
@@ -75,9 +71,7 @@ export default async function ArticlePage({
 }) {
   const article = await readPage((await params).slug);
   if (!article) notFound();
-  const topic = pipelineConfig.topics.find(
-    (entry) => entry.slug === article.topicSlug,
-  );
+  const topic = resolveTopic(article.topicSlug);
   const related = relatedPages(article, await getLinkedPages(article.id));
   return (
     <>

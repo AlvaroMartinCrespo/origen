@@ -22,6 +22,14 @@ El brief contiene título, hub, intención, fecha real `asOf`, preguntas, fuente
 
 ## Historial y evaluación
 
+La version 1.2.0 incorpora seleccion editorial autonoma generalista. Con
+`autonomous=true`, Gemini elige un unico asunto importante entre las fuentes
+recuperadas, decide el titulo y devuelve `topicSlug` como categoria abierta.
+Manual y automatico utilizan el mismo brief, fuentes y controles de calidad.
+Se evita repetir `existingTitles` y no se mezclan noticias sin relacion.
+Sin fuentes citadas y recuperadas, la seleccion autonoma queda en revision.
+La salida conserva el mismo contenido estructurado y las mismas cuotas de IA.
+
 La versión 1.1.0 permite fuentes opcionales y análisis de futuro, con pruebas locales del contrato y del pipeline completo en Firestore Emulator. No se ha evaluado una muestra real con Gemini durante este cambio.
 
 | Versión | Cambio                                                           | Evidencia disponible                                                                              |

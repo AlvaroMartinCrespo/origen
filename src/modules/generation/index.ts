@@ -1,9 +1,8 @@
-import { pipelineConfig } from "@/config/pipeline";
 import { slugify } from "@/lib/text";
 import type { GenerationInput } from "@/providers/ai";
-import type { SourceMaterial } from "@/types/content";
+import { topicSlugSchema, type SourceMaterial } from "@/types/content";
 
-/** Prepara un brief de actualidad o analisis; las fuentes son opcionales y el hub debe estar autorizado. */
+/** Prepara un brief tematico abierto; actualidad delega la eleccion editorial en el modelo. */
 export function buildBrief(
   title: string,
   topicSlug: string,
@@ -12,11 +11,11 @@ export function buildBrief(
 ): GenerationInput {
   if (title.trim().length < 12 || !slugify(title))
     throw new Error("El tema debe ser concreto y tener al menos 12 caracteres");
-  if (!pipelineConfig.topics.some((topic) => topic.slug === topicSlug))
-    throw new Error("Tema fuera del alcance editorial");
+  topicSlugSchema.parse(topicSlug);
   return {
     title: title.trim(),
     topicSlug,
+    autonomous: topicSlug === "actualidad",
     intent: sources.length ? "explicar" : "analizar",
     asOf: new Date().toISOString(),
     questions: [

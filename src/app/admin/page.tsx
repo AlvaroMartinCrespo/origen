@@ -4,7 +4,6 @@ import { isAdmin } from "@/lib/admin-auth";
 import { env } from "@/lib/env";
 import { getAdminDashboard } from "@/modules/publishing";
 import { pageMetadata } from "@/modules/seo";
-import { pipelineConfig } from "@/config/pipeline";
 import { CreatePublicationButton } from "@/components/create-publication-button";
 import { createPublication, login, logout } from "./actions";
 
@@ -13,8 +12,6 @@ export const maxDuration = 120;
 
 /** Mensajes publicos de resultado, sin errores internos ni secretos. */
 const creationMessages: Record<string, string> = {
-  invalid: "Revisa el titulo y el tema.",
-  duplicate: "Ya existe un trabajo con ese titulo.",
   deferred: "Cuota de IA alcanzada. El trabajo queda pendiente.",
   pending: "El trabajo queda pendiente. Consulta su estado en la cola.",
   failed:
@@ -85,22 +82,6 @@ export default async function AdminPage({
       </header>
       <form action={createPublication} className="manual-publication">
         <h2>Nueva publicacion</h2>
-        <label htmlFor="publication-title">Titulo</label>
-        <input
-          id="publication-title"
-          name="title"
-          required
-          minLength={12}
-          maxLength={200}
-        />
-        <label htmlFor="publication-topic">Tema</label>
-        <select id="publication-topic" name="topic" required>
-          {pipelineConfig.topics.map((topic) => (
-            <option key={topic.slug} value={topic.slug}>
-              {topic.name}
-            </option>
-          ))}
-        </select>
         <CreatePublicationButton />
         {creation && creationMessages[creation] && (
           <p role="status">{creationMessages[creation]}</p>
