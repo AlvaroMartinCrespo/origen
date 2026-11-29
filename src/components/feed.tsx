@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDownRight, ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowRight, Orbit } from "lucide-react";
 import { pipelineConfig } from "@/config/pipeline";
 import type { Article } from "@/types/content";
 
@@ -57,8 +57,8 @@ export function Feed({
         </ol>
       ) : (
         <div className="empty-state">
-          <span className="issue-number" aria-hidden="true">
-            00
+          <span className="empty-symbol" aria-hidden="true">
+            <Orbit />
           </span>
           <div>
             <h2>Todavía no hay publicaciones</h2>

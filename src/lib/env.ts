@@ -9,12 +9,9 @@ const optionalValue = z.preprocess(
 /** Valida todas las variables en una unica frontera del servidor. */
 const envSchema = z.object({
   NEXT_PUBLIC_SITE_URL: z.url().default("http://localhost:3000"),
-  NEXT_PUBLIC_SUPABASE_URL: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.url().optional(),
-  ),
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: optionalValue,
-  SUPABASE_SERVICE_ROLE_KEY: optionalValue,
+  FIREBASE_PROJECT_ID: optionalValue,
+  FIREBASE_CLIENT_EMAIL: optionalValue,
+  FIREBASE_PRIVATE_KEY: optionalValue,
   GEMINI_API_KEY: optionalValue,
   GEMINI_MODEL: z.string().default("gemini-2.5-flash-lite"),
   AI_PROVIDER: z.enum(["gemini"]).default("gemini"),
@@ -43,9 +40,9 @@ export const env = envSchema.parse(process.env);
 /** Exige un secreto solo cuando se utiliza la integracion correspondiente. */
 export function requireEnv(
   name:
-    | "SUPABASE_SERVICE_ROLE_KEY"
-    | "NEXT_PUBLIC_SUPABASE_URL"
-    | "NEXT_PUBLIC_SUPABASE_ANON_KEY"
+    | "FIREBASE_PROJECT_ID"
+    | "FIREBASE_CLIENT_EMAIL"
+    | "FIREBASE_PRIVATE_KEY"
     | "GEMINI_API_KEY",
 ): string {
   const value = env[name];

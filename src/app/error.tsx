@@ -8,8 +8,8 @@ export default function ErrorPage({
 }) {
   return (
     <section className="page-heading">
-      <p className="eyebrow">Temporalmente no disponible</p>
       <h1>No pudimos cargar esta pagina.</h1>
+      <p className="eyebrow">Temporalmente no disponible</p>
       <button className="action-button" onClick={reset}>
         Reintentar
       </button>

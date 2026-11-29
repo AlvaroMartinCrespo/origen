@@ -11,8 +11,8 @@ export default function AboutPage() {
   return (
     <article className="article-body">
       <header className="page-heading">
-        <p className="eyebrow">El proyecto</p>
         <h1>Sobre Origen</h1>
+        <p className="eyebrow">El proyecto</p>
         <p>Un punto de partida para entender y seguir explorando.</p>
       </header>
       <section>

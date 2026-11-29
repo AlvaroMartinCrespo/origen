@@ -1,0 +1,43 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { Feed } from "@/components/feed";
+
+/**
+ * Renderiza el listado vacio sin navegador ni base de datos.
+ * @param page Pagina actual del listado.
+ * @param hasMore Indica si existe una pagina siguiente.
+ * @param basePath Ruta del tema o de la portada.
+ * @returns HTML del estado vacio y su navegacion.
+ */
+function renderFeed(page = 1, hasMore = false, basePath = "/"): string {
+  return renderToStaticMarkup(
+    createElement(Feed, { articles: [], page, hasMore, basePath }),
+  );
+}
+
+describe("presentacion y navegacion del feed", () => {
+  it("conserva el mensaje vacio y oculta el simbolo decorativo a lectores de pantalla", () => {
+    const markup = renderFeed();
+    expect(markup).toContain("Todavía no hay publicaciones");
+    expect(markup).toContain("El próximo punto de partida está por llegar.");
+    expect(markup).toContain('class="empty-symbol" aria-hidden="true"');
+    expect(markup).not.toContain('class="pagination"');
+  });
+
+  it("mantiene el enlace a la siguiente pagina de portada", () => {
+    const markup = renderFeed(1, true);
+    expect(markup).toContain('aria-label="Paginacion"');
+    expect(markup).toContain('href="/?page=2"');
+    expect(markup).toContain('rel="next"');
+    expect(markup).not.toContain('rel="prev"');
+  });
+
+  it("regresa a la primera pagina del tema sin parametro redundante", () => {
+    const markup = renderFeed(2, false, "/tema/ciencia");
+    expect(markup).toContain('href="/tema/ciencia"');
+    expect(markup).toContain('rel="prev"');
+    expect(markup).not.toContain("?page=1");
+    expect(markup).not.toContain('rel="next"');
+  });
+});

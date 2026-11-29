@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowUpRight } from "lucide-react";
 import { pipelineConfig } from "@/config/pipeline";
 import { Feed } from "@/components/feed";
 import { getPublishedPages } from "@/modules/publishing";
@@ -35,24 +36,27 @@ export default async function Home({
   return (
     <>
       <section className="masthead">
-        <p className="eyebrow">
-          <span className="status-dot" /> Actualidad con contexto
-        </p>
-        <h1>
-          Origen<span>.</span>
-        </h1>
-        <p className="masthead-description">
-          Ciencia, tecnología y espacio.
-          <br />
-          Actualidad para mirar un poco más allá.
-        </p>
+        <div className="masthead-inner shell">
+          <h1>
+            Origen<span>.</span>
+          </h1>
+          <p className="masthead-description">
+            Ciencia, tecnología y espacio.
+            <br />
+            Actualidad para mirar un poco más allá.
+          </p>
+          <div className="masthead-note">
+            <span>Actualidad con contexto</span>
+            <ArrowUpRight size={20} aria-hidden="true" />
+          </div>
+        </div>
       </section>
       <nav className="topic-nav" aria-label="Explorar por tema">
         <span>Explorar</span>
         {pipelineConfig.topics.map((topic) => (
           <Link key={topic.slug} href={`/tema/${topic.slug}`}>
             {topic.name}
-            <span aria-hidden="true">↗</span>
+            <ArrowUpRight size={15} aria-hidden="true" />
           </Link>
         ))}
       </nav>

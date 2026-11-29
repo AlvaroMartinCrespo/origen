@@ -19,10 +19,10 @@ export default async function AdminPage({
   if (!(await isAdmin()))
     return (
       <section className="login-panel page-heading">
+        <h1>Administracion</h1>
         <p className="eyebrow">
           <LockKeyhole size={14} /> Acceso privado
         </p>
-        <h1>Administracion</h1>
         {!env.ADMIN_SECRET ? (
           <p>Administracion no configurada.</p>
         ) : (

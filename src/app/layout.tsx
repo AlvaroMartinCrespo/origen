@@ -4,6 +4,8 @@ import { ArrowUpRight, Orbit } from "lucide-react";
 import { siteConfig } from "@/config/site";
 import { pipelineConfig } from "@/config/pipeline";
 import { organizationJsonLd, serializeJsonLd } from "@/modules/seo";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { themeInitializationScript } from "@/lib/theme";
 import "./globals.scss";
 
 /** Metadatos base heredados por todas las rutas. */
@@ -22,7 +24,10 @@ export default function RootLayout({
   children,
 }: Readonly<{ /** Ruta activa. */ children: React.ReactNode }>) {
   return (
-    <html lang="es">
+    <html lang="es" data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitializationScript }} />
+      </head>
       <body>
         <a className="skip-link" href="#contenido">
           Saltar al contenido
@@ -32,12 +37,15 @@ export default function RootLayout({
             <Orbit aria-hidden="true" size={30} />
             origen<span className="brand-dot">.</span>
           </Link>
-          <nav aria-label="Principal">
-            <Link href="/">Publicaciones</Link>
-            <Link href="/sobre-origen">
-              Sobre Origen <ArrowUpRight size={14} aria-hidden="true" />
-            </Link>
-          </nav>
+          <div className="header-actions">
+            <nav aria-label="Principal">
+              <Link href="/">Publicaciones</Link>
+              <Link href="/sobre-origen">
+                Sobre Origen <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            </nav>
+            <ThemeToggle />
+          </div>
         </header>
         <main id="contenido" className="shell">
           {children}
