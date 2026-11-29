@@ -10,7 +10,7 @@ export function CreatePublicationButton() {
   useEffect(() => {
     if (pending)
       console.info(
-        "[origen] Creando publicacion: descubrimiento, generacion con IA y publicacion. Puede tardar hasta 2 minutos.",
+        "[origen] Creando publicacion: Gemini busca en Internet, redacta y devuelve las fuentes; Origen publica. Puede tardar hasta 2 minutos.",
       );
   }, [pending]);
   return (

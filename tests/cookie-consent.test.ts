@@ -77,7 +77,9 @@ describe("preferencias de cookies", () => {
     expect(markup).toContain('aria-describedby="cookie-description"');
     expect(markup).toContain("Solo necesarias");
     expect(markup).toContain("Aceptar");
-    expect(markup).toContain("Cerrar sin guardar");
+    expect(markup).toContain("Elige tus preferencias de cookies.");
+    expect(markup).not.toContain("<details");
+    expect(markup).not.toContain("Que guardamos");
     expect(markup).not.toContain('open=""');
     expect(storage.setItem).not.toHaveBeenCalled();
   });

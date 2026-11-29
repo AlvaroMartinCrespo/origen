@@ -31,7 +31,7 @@ import { GET as daily } from "@/app/api/cron/daily/route";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  pipeline.discover.mockResolvedValue({ discovered: 1, queued: 1, errors: [] });
+  pipeline.discover.mockResolvedValue({ discovered: 0, queued: 1, slug: "seleccion-editorial", errors: [] });
   pipeline.generate.mockResolvedValue({ status: "scheduled" });
   pipeline.publish.mockResolvedValue({ published: 1 });
 });

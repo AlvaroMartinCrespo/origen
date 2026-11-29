@@ -18,7 +18,7 @@ import { documentKey } from "@/lib/firebase";
 import { logError, logInfo, logWarn } from "@/lib/logger";
 
 /** Fases de la creacion manual; se publican en la URL sin exponer detalles internos. */
-type PublicationStep = "discovery" | "generation" | "publication";
+type PublicationStep = "queue" | "generation" | "publication";
 
 /**
  * Descubre actualidad y delega asunto, titulo y categoria en Gemini, sin datos manuales.
@@ -30,11 +30,11 @@ export async function createPublication(): Promise<void> {
   const scope = "manual-publication";
   const startedAt = Date.now();
   const elapsed = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
-  let step: PublicationStep = "discovery";
+  let step: PublicationStep = "queue";
   let destination = "/admin?creation=failed";
   logInfo(scope, "Inicio de la creacion manual");
   try {
-    logInfo(scope, "Fase 1/3: buscando fuentes y encolando el trabajo");
+    logInfo(scope, "Fase 1/3: encolando solicitud editorial");
     const queued = await discoverTopics(true);
     logInfo(scope, "Fase 1/3 completada", {
       discovered: queued.discovered,
@@ -51,7 +51,7 @@ export async function createPublication(): Promise<void> {
       destination = "/admin?creation=pending";
     } else {
       step = "generation";
-      logInfo(scope, "Fase 2/3: generando el articulo con IA", {
+      logInfo(scope, "Fase 2/3: Gemini busca en Internet y redacta el articulo", {
         slug: queued.slug,
       });
       const result = await runGenerationJob(documentKey(queued.slug));

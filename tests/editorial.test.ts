@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { articleFixture, sourceFixtures } from "./fixtures";
+import { articleFixture, sourceFixtures, groundedFixtures } from "./fixtures";
 import { slugify } from "@/lib/text";
-import { pipelineConfig, resolveTopic } from "@/config/pipeline";
+import { resolveTopic } from "@/config/pipeline";
 
 /** Integraciones simuladas del pipeline editorial sin red, IA ni base de datos real. */
 const mocks = vi.hoisted(() => ({
@@ -93,6 +93,7 @@ beforeEach(() => {
   mocks.generate.mockResolvedValue({
     content: articleFixture(),
     topicSlug: "cultura",
+    sources: groundedFixtures,
     inputTokens: 10,
     outputTokens: 20,
   });
@@ -143,48 +144,22 @@ describe("descubrimiento autonomo compartido", () => {
     );
   });
 
-  it("entrega a Gemini varias fuentes recuperadas, sin imponer el primer titular", async () => {
-    mocks.candidates.mockResolvedValue({
-      docs: sourceFixtures.map((source, index) => ({
-        id: String(index),
-        data: () => ({
-          title: source.title,
-          topic_slug: "actualidad",
-          source_url: source.url,
-          created_at: new Date().toISOString(),
-        }),
-      })),
-    });
-    mocks.retrieve.mockImplementation(async (url: string) =>
-      sourceFixtures.find((source) => source.url === url),
-    );
-    await expect(discoverTopics(true)).resolves.toMatchObject({
-      status: "current-topic",
-    });
-    expect(mocks.enqueue).toHaveBeenCalledWith(
-      expect.stringContaining("Seleccion editorial"),
-      "actualidad",
-      sourceFixtures,
-      undefined,
-    );
-  });
-
-  it("prepara analisis sin atribuir actualidad verificada si fallan todas las fuentes", async () => {
+  it("no consulta RSS, candidatos ni descarga fuentes, aunque existan errores externos", async () => {
     mocks.feed.mockRejectedValue(new Error("No disponible"));
-    const result = await discoverTopics(true);
-    expect(result.status).toBe("future-analysis");
-    expect(result.errors).toHaveLength(pipelineConfig.feeds.length);
+    await expect(discoverTopics(true)).resolves.toMatchObject({
+      status: "gemini-search-queued", errors: [], queued: 1,
+    });
+    expect(mocks.feed).not.toHaveBeenCalled();
+    expect(mocks.candidates).not.toHaveBeenCalled();
+    expect(mocks.retrieve).not.toHaveBeenCalled();
     expect(mocks.enqueue).toHaveBeenCalledWith(
-      expect.any(String),
-      "actualidad",
-      [],
-      undefined,
+      expect.any(String), "actualidad", [], undefined,
     );
   });
 });
 
 describe("seleccion editorial de Gemini", () => {
-  it("no guarda fuentes del conjunto editorial que el articulo no cita", async () => {
+  it("guarda solo las referencias de Google Search, no las del payload antiguo", async () => {
     const unused = {
       ...sourceFixtures[0],
       url: "https://www.bbc.com/mundo/otra-noticia",
@@ -201,7 +176,7 @@ describe("seleccion editorial de Gemini", () => {
     await runGenerationJob();
     const saved = mocks.complete.mock.calls[0][1];
     expect(saved.sources).not.toContainEqual(unused);
-    expect(saved.sources.length).toBeGreaterThan(0);
+    expect(saved.sources).toEqual(groundedFixtures);
   });
 
   it("rechaza titulos que no permiten una URL valida", async () => {
@@ -257,21 +232,11 @@ describe("seleccion editorial de Gemini", () => {
       inputTokens: 0,
       outputTokens: 0,
     });
-    await runGenerationJob();
-    expect(mocks.complete).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        sources: [],
-        quality: expect.objectContaining({
-          checks: expect.arrayContaining([
-            expect.objectContaining({
-              check: "current_sources",
-              passed: false,
-            }),
-          ]),
-        }),
-      }),
-    );
+    await expect(runGenerationJob()).resolves.toMatchObject({ status: "retry-or-failed" });
+    expect(mocks.complete).not.toHaveBeenCalled();
+    expect(mocks.update).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      error_message: expect.stringContaining("Google Search"),
+    }));
   });
 
   it("respeta la cuota antes de pedir a Gemini la seleccion y redaccion", async () => {

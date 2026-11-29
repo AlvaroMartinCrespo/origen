@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Check, Cookie, Settings2, ShieldCheck } from "lucide-react";
+import { Cookie, Settings2 } from "lucide-react";
 import {
   getCookieConsent,
   saveCookieConsent,
@@ -43,41 +43,24 @@ export function CookieConsent() {
         aria-describedby="cookie-description"
       >
         <div className="cookie-dialog-heading">
-          <Cookie size={24} aria-hidden="true" />
-          <h2 id="cookie-title">Tu privacidad en Origen</h2>
+          <Cookie size={20} aria-hidden="true" />
+          <h2 id="cookie-title">Cookies</h2>
         </div>
-        <p id="cookie-description">
-          Usamos almacenamiento necesario para recordar el tema y tu eleccion.
-          El acceso privado utiliza una cookie de sesion. No usamos cookies
-          publicitarias ni de seguimiento en tu navegador.
-        </p>
-        <details className="cookie-details">
-          <summary>Que guardamos</summary>
-          <ul>
-            <li>Tu eleccion de cookies: durante 180 dias en este navegador.</li>
-            <li>
-              El tema claro u oscuro: hasta que borres los datos del sitio.
-            </li>
-            <li>
-              La sesion de administracion: hasta 8 horas, solo al iniciar
-              sesion.
-            </li>
-          </ul>
-        </details>
+        <p id="cookie-description">Elige tus preferencias de cookies.</p>
         <div className="cookie-dialog-actions">
           <button
             className="cookie-choice"
             type="button"
             onClick={() => choose("necessary")}
           >
-            <ShieldCheck size={17} aria-hidden="true" /> Solo necesarias
+            Solo necesarias
           </button>
           <button
             className="cookie-choice"
             type="button"
             onClick={() => choose("accepted")}
           >
-            <Check size={17} aria-hidden="true" /> Aceptar
+            Aceptar
           </button>
         </div>
       </dialog>

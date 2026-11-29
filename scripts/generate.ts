@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { retrieveSource } from "../src/modules/discovery/index";
+import { retrieveSource } from "../src/modules/discovery/sources";
 import { enqueueGeneration, runGenerationJob } from "../src/modules/jobs/index";
 import { monitoredOperation } from "../src/lib/monitoring/bots-monitor";
 import { logError } from "../src/lib/logger";

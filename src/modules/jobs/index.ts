@@ -4,7 +4,7 @@ import { adminDatabase, documentKey } from "@/lib/firebase";
 import { env } from "@/lib/env";
 import { slugify } from "@/lib/text";
 import { pipelineConfig } from "@/config/pipeline";
-import { logError, logInfo, logWarn } from "@/lib/logger";
+import { logError, logInfo, logWarn, redact } from "@/lib/logger";
 import { getAIProvider } from "@/providers/ai";
 import { buildBrief } from "@/modules/generation";
 import { evaluateQuality } from "@/modules/quality";
@@ -155,22 +155,17 @@ export async function runGenerationJob(jobId?: string) {
       input_tokens: output.inputTokens,
       output_tokens: output.outputTokens,
     });
-    const quality = evaluateQuality(output.content, payload.sources, titles);
+    const sources = brief.autonomous ? (output.sources ?? []) : payload.sources;
+    const quality = evaluateQuality(output.content, sources, titles);
     const slug = slugify(output.content.title);
     if (!slug)
       throw new Error("El titulo generado no permite crear una URL valida");
-    const citedSources = payload.sources.filter((source) =>
-      output.content.sections.some((section) =>
-        section.sourceUrls.includes(source.url),
-      ),
-    );
-    if (brief.autonomous)
-      quality.checks.push({
-        check: "current_sources",
-        passed: citedSources.length > 0,
-        details:
-          "La seleccion autonoma necesita citar al menos una fuente recuperada para publicarse sin revision",
-      });
+    if (
+      brief.autonomous &&
+      new Set(sources.filter((source) => source.grounded).map((source) => source.url)).size < 2
+    ) {
+      throw new Error("La publicacion de actualidad requiere al menos dos referencias de Google Search");
+    }
     const failedChecks = quality.checks.filter((check) => !check.passed);
     if (failedChecks.length)
       logWarn(
@@ -188,7 +183,7 @@ export async function runGenerationJob(jobId?: string) {
       slug,
       topicSlug: topicSlugSchema.parse(output.topicSlug ?? payload.topicSlug),
       content: output.content,
-      sources: brief.autonomous ? citedSources : payload.sources,
+      sources,
       quality,
     });
     logInfo(scope, "Articulo guardado", { jobId: job.id, ...completed });
@@ -209,7 +204,7 @@ export async function runGenerationJob(jobId?: string) {
       ).toISOString(),
       error_message:
         error instanceof Error
-          ? error.message.slice(0, 500)
+          ? redact(error.message).slice(0, 500)
           : "Fallo no identificado",
     });
     return { status: "retry-or-failed", jobId: job.id };

@@ -16,7 +16,7 @@ export function buildBrief(
     title: title.trim(),
     topicSlug,
     autonomous: topicSlug === "actualidad",
-    intent: sources.length ? "explicar" : "analizar",
+    intent: topicSlug === "actualidad" || sources.length ? "explicar" : "analizar",
     asOf: new Date().toISOString(),
     questions: [
       `Que sabemos sobre ${title}?`,

@@ -50,7 +50,7 @@ export function evaluateQuality(
   const normalized = normalizeText(text);
   const allowedSources = new Set(
     sources
-      .filter((source) => source.text.trim().length >= 100)
+      .filter((source) => source.grounded === true || source.text.trim().length >= 100)
       .map((source) => source.url),
   );
   const sensitive =
@@ -79,7 +79,7 @@ export function evaluateQuality(
           section.sourceUrls.every((url) => allowedSources.has(url)),
         ),
       details:
-        "Fuentes opcionales; las citas incluidas deben proceder de material recuperado",
+        "Las citas incluidas deben proceder de material recuperado o grounding del proveedor",
     },
     {
       check: "duplicate",

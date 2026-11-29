@@ -39,3 +39,10 @@ export const sourceFixtures: SourceMaterial[] = [
   text: "Material contrastado de observacion planetaria. ".repeat(8),
   accessedAt: "2026-01-01T00:00:00Z",
 }));
+
+/** Referencias procedentes de metadatos de Google Search simulados. */
+export const groundedFixtures: SourceMaterial[] = sourceFixtures.map((source) => ({
+  ...source,
+  text: "",
+  grounded: true,
+}));

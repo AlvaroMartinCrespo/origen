@@ -8,7 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { articleFixture, sourceFixtures } from "./fixtures";
+import { articleFixture, sourceFixtures, groundedFixtures } from "./fixtures";
 
 /** Proveedor y descargas simulados; la base de datos si es el emulador oficial. */
 const mocks = vi.hoisted(() => ({
@@ -432,68 +432,34 @@ describe.skipIf(!emulator)("Firestore: pipeline y publicacion diaria", () => {
     ).toBe(true);
   });
 
-  it("descubre y deduplica candidatos RSS persistidos en Firestore", async () => {
-    const items = sourceFixtures
-      .map(
-        (source, index) =>
-          `<item><title>Exploracion de nuevos planetas del sistema solar ${index}</title><link>${source.url}</link><pubDate>${new Date().toUTCString()}</pubDate></item>`,
-      )
-      .join("");
-    mocks.feed.mockResolvedValue(
-      `<?xml version="1.0"?><rss version="2.0"><channel><title>Prueba</title>${items}</channel></rss>`,
-    );
-    expect(await discoverTopics()).toMatchObject({
-      discovered: 2,
-      queued: 1,
-      errors: [],
-    });
-    expect(
-      (await adminDatabase().collection("generation_jobs").get()).size,
-    ).toBe(1);
+  it("encola una solicitud de actualidad sin descargar RSS ni candidatos", async () => {
+    expect(await discoverTopics()).toMatchObject({ discovered: 0, queued: 1, errors: [], status: "gemini-search-queued" });
+    const jobs = await adminDatabase().collection("generation_jobs").get();
+    expect(jobs.size).toBe(1);
+    expect(jobs.docs[0].get("payload.sources")).toEqual([]);
+    expect(mocks.feed).not.toHaveBeenCalled();
+    expect(mocks.source).not.toHaveBeenCalled();
     expect(await discoverTopics()).toMatchObject({ discovered: 0, queued: 0 });
   });
 
-  it("reserva un solo analisis diario aunque fallen todos los feeds", async () => {
-    mocks.feed.mockRejectedValue(new Error("Sin conexion"));
+  it("reserva un solo trabajo editorial diario ante solicitudes concurrentes", async () => {
     const results = await Promise.all([discoverTopics(), discoverTopics()]);
     expect(results.reduce((total, result) => total + result.queued, 0)).toBe(1);
     const jobs = await adminDatabase().collection("generation_jobs").get();
     expect(jobs.size).toBe(1);
     expect(jobs.docs[0].get("payload.sources")).toEqual([]);
-    expect(await discoverTopics()).toMatchObject({
-      queued: 0,
-      status: "already-queued",
-    });
+    expect(await discoverTopics()).toMatchObject({ queued: 0, status: "already-queued" });
   }, 20000);
 
-  it("publica un tema actual aunque no pueda descargar sus fuentes", async () => {
-    mocks.feed.mockResolvedValue(
-      `<?xml version="1.0"?><rss version="2.0"><channel><title>Actualidad</title><item><title>Un avance importante en la exploracion de planetas</title><link>https://www.nasa.gov/noticia</link><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`,
-    );
-    mocks.source.mockRejectedValue(new Error("Fuente no disponible"));
-    const content = articleFixture();
-    content.sections = content.sections.map((section) => ({
-      ...section,
-      sourceUrls: [],
-    }));
-    mocks.generate.mockResolvedValue({
-      content,
-      inputTokens: 10,
-      outputTokens: 20,
-    });
-
-    expect(await discoverTopics()).toMatchObject({
-      queued: 1,
-      status: "analysis",
-    });
+  it("publica y conserva las fuentes devueltas por Gemini", async () => {
+    mocks.generate.mockResolvedValue({ content: articleFixture(), sources: groundedFixtures, inputTokens: 10, outputTokens: 20 });
+    expect(await discoverTopics()).toMatchObject({ queued: 1, status: "gemini-search-queued" });
     expect(await runGenerationJob()).toMatchObject({ status: "scheduled" });
-    expect(mocks.generate).toHaveBeenCalledWith(
-      expect.objectContaining({ intent: "analizar", sources: [] }),
-    );
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ autonomous: true, intent: "explicar", sources: [] }));
     expect(await publishDuePages()).toEqual({ published: 1 });
     const pages = await getPublishedPages();
     expect(pages.articles).toHaveLength(1);
-    expect(pages.articles[0].sources).toEqual([]);
+    expect(pages.articles[0].sources.map((source) => source.url)).toEqual(groundedFixtures.map((source) => source.url));
   });
 
   it("persiste metricas y cursor de Search Console de forma idempotente", async () => {

@@ -44,13 +44,15 @@ export const contentSchema = z.object({
 /** Contenido validado; no contiene HTML ni Markdown ejecutable. */
 export type ArticleContent = z.infer<typeof contentSchema>;
 
-/** Fuente recuperada antes de llamar al modelo. */
+/** Fuente recuperada por el servidor o citada por Google Search. */
 export interface SourceMaterial {
+  /** Referencia de grounding obtenida de los metadatos de Gemini, no del JSON redactado. */
+  grounded?: true;
   /** Titulo de la fuente. */
   title: string;
-  /** URL original verificada por el servidor. */
+  /** URL devuelta por el proveedor o recuperada por el servidor. */
   url: string;
-  /** Extracto que el modelo puede utilizar como evidencia. */
+  /** Extracto recuperado; vacio para referencias de grounding. */
   text: string;
   /** Fecha real de recuperacion ISO. */
   accessedAt: string;

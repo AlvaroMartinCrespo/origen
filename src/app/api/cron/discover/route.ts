@@ -3,7 +3,7 @@ import { discoverTopics } from "@/modules/discovery";
 
 export const maxDuration = 60;
 
-/** Descubrimiento RSS autenticado, acotado y tolerante a fallos de cada fuente. */
+/** Encolado editorial autenticado; la busqueda se realiza dentro de Gemini. */
 export async function GET(request: Request) {
   return cronResponse(request, discoverTopics, "discover_topics");
 }

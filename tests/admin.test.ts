@@ -124,7 +124,7 @@ describe("creacion manual", () => {
   });
 
   it.each([
-    ["discovery", () => mocks.discover.mockRejectedValue(new Error("fallo"))],
+    ["queue", () => mocks.discover.mockRejectedValue(new Error("fallo"))],
     ["generation", () => mocks.generate.mockRejectedValue(new Error("fallo"))],
     ["publication", () => mocks.publish.mockRejectedValue(new Error("fallo"))],
   ])("registra en consola el fallo y la fase %s", async (step, arrange) => {

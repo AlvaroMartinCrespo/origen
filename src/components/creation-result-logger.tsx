@@ -4,7 +4,8 @@ import { useEffect } from "react";
 
 /** Nombres de fase aceptados; cualquier otro valor de la URL se ignora. */
 const STEP_NAMES: Record<string, string> = {
-  discovery: "busqueda de fuentes",
+  queue: "preparacion de la solicitud",
+  discovery: "preparacion de la solicitud",
   generation: "generacion con IA",
   publication: "publicacion",
 };

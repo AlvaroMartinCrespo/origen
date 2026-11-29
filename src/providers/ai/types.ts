@@ -26,6 +26,8 @@ export interface GenerationOutput {
   topicSlug?: string;
   /** Contenido validado. */
   content: ArticleContent;
+  /** Referencias reales devueltas por Google Search en la seleccion autonoma. */
+  sources?: SourceMaterial[];
   /** Tokens de entrada informados por el proveedor. */
   inputTokens: number;
   /** Tokens de salida informados por el proveedor. */

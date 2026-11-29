@@ -21,7 +21,8 @@ const creationMessages: Record<string, string> = {
 
 /** Fases que pueden fallar; la URL solo admite estos nombres. */
 const stepLabels: Record<string, string> = {
-  discovery: "la busqueda de fuentes",
+  queue: "la preparacion de la solicitud",
+  discovery: "la preparacion de la solicitud",
   generation: "la generacion con IA",
   publication: "la publicacion",
 };
