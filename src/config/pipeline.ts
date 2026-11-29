@@ -35,7 +35,7 @@ export const pipelineConfig = {
     "rss.dw.com",
     "www.dw.com",
   ],
-  promptVersion: "1.3.0",
+  promptVersion: "1.4.0",
   automaticPublishing: true,
   sensitiveTerms: [
     "salud",

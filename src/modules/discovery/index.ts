@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { adminDatabase } from "@/lib/firebase";
 import { enqueueGeneration } from "@/modules/jobs";
 
-/** Reserva una solicitud editorial. Gemini descubre, investiga y redacta en una llamada. */
+/** Reserva una solicitud editorial. Gemini elige un subtema y redacta sin buscar en Internet. */
 export async function discoverTopics(manual = false) {
   const today = new Date().toISOString().slice(0, 10);
   if (
@@ -22,7 +22,7 @@ export async function discoverTopics(manual = false) {
     discovered: 0,
     queued: Number(result.queued),
     slug: result.queued ? result.slug : undefined,
-    status: result.queued ? "gemini-search-queued" : "already-queued",
+    status: result.queued ? "gemini-text-queued" : "already-queued",
     errors: [],
   };
 }

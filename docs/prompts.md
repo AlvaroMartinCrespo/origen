@@ -1,6 +1,6 @@
 # Prompts de generación
 
-## Versión 1.1.0
+## Versión 1.4.0
 
 La versión activa se configura en `src/config/pipeline.ts` y se persiste en cada trabajo y revisión. El prompt del adaptador está en `src/providers/ai/gemini.ts`.
 
@@ -18,9 +18,11 @@ Contrato editorial:
 - `metaTitle` y `metaDescription` únicos por artículo, con una descripción de 140-160 caracteres que incluya el tema de forma natural. El esquema enviado a Gemini y su validación de salida exigen ese rango; los artículos antiguos mantienen el contrato de lectura existente.
 - Salida JSON restringida por esquema y validada de nuevo en el servidor.
 
-El brief contiene título, hub, intención, fecha real `asOf`, preguntas, fuentes recuperadas y títulos existentes. La intención es `explicar` con fuentes o `analizar` sin ellas. Un brief genérico de futuro requiere escoger un avance concreto y novedoso, no repetir su enunciado ni artículos existentes. La falta de fuentes no impide publicar; la existencia de una cita tampoco demuestra por sí misma que la afirmación sea correcta.
+El brief contiene título, hub, intención, fecha real `asOf`, preguntas, fuentes aportadas, títulos existentes, resúmenes recientes y un enfoque editorial para la generación autónoma. La intención es `explicar` con fuentes o `analizar` sin ellas. Un brief genérico de futuro requiere escoger un avance concreto y novedoso, no repetir su enunciado ni artículos existentes. La falta de fuentes no impide publicar; la existencia de una cita tampoco demuestra por sí misma que la afirmación sea correcta.
 
 ## Historial y evaluación
+
+La versión 1.4.0 elimina Google Search del flujo autónomo y genera únicamente texto estructurado. Rota 20 ámbitos y seis enfoques; el prompt compara los artículos recientes, y el servidor compara léxicamente títulos y resúmenes antes de persistir. Sin fuentes explícitas se informa al lector de que el artículo es un análisis sin verificación de noticias recientes. Se preservan los artículos históricos. Las versiones anteriores se describen a continuación como historial, no como instrucciones activas.
 
 La version 1.2.0 incorpora seleccion editorial autonoma generalista. Con
 `autonomous=true`, Gemini elige un unico asunto importante entre las fuentes

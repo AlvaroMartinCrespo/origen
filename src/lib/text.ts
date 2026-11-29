@@ -24,3 +24,14 @@ export function similarity(left: string, right: string): number {
     ? [...leftWords].filter((word) => rightWords.has(word)).length / union.size
     : 0;
 }
+
+/** Similitud editorial de términos significativos, independiente del orden y de palabras vacías. */
+export function editorialSimilarity(left: string, right: string): number {
+  const stop = new Set(["que", "como", "para", "por", "con", "del", "las", "los", "una", "uno", "unos", "unas", "sobre", "sus", "mas", "este", "esta", "estos", "estas", "entre", "desde", "son", "ser", "han", "hay", "puede", "pueden", "cual", "cuales", "cuando", "donde", "nuevos", "nuevas"]);
+  const tokens = (text: string) => new Set((normalizeText(text).match(/[a-z0-9]{3,}/g) ?? [])
+    .filter((word) => !stop.has(word)));
+  const a = tokens(left);
+  const b = tokens(right);
+  const union = new Set([...a, ...b]);
+  return union.size ? [...a].filter((word) => b.has(word)).length / union.size : 0;
+}

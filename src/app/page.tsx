@@ -2,11 +2,11 @@ import Link from "next/link";
 import Image from "next/image";
 import aurora from "../../public/images/origen-aurora.jpg";
 import { notFound } from "next/navigation";
-import { ArrowUpRight } from "lucide-react";
-import { pipelineConfig } from "@/config/pipeline";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { pipelineConfig, resolveTopic } from "@/config/pipeline";
 import { siteConfig } from "@/config/site";
 import { Feed } from "@/components/feed";
-import { getPublishedPages } from "@/modules/publishing";
+import { getPublishedPages, getSitemapPages } from "@/modules/publishing";
 import { collectionJsonLd, pageMetadata, serializeJsonLd } from "@/modules/seo";
 
 export const revalidate = 300;
@@ -22,7 +22,7 @@ export async function generateMetadata({
   return pageMetadata(
     page > 1 ? `Publicaciones, pagina ${page}` : "Actualidad con contexto",
     page > 1
-      ? `Pagina ${page} de publicaciones de Origen. Descubre los asuntos importantes de actualidad, con contexto y enlaces a las fuentes originales.`
+      ? `Pagina ${page} de publicaciones de Origen. Descubre los asuntos importantes de actualidad, con análisis y contexto.`
       : siteConfig.description,
     page > 1 ? `/?page=${page}` : "/",
   );
@@ -37,7 +37,20 @@ export default async function Home({
   const params = await searchParams;
   const page = Number(params.page ?? 1);
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) notFound();
-  const { articles, hasMore } = await getPublishedPages(page);
+  const [{ articles, hasMore }, catalog] = await Promise.all([
+    getPublishedPages(page),
+    getSitemapPages(),
+  ]);
+  const known = new Set<string>(pipelineConfig.topics.map((topic) => topic.slug));
+  const extra = [...new Set(catalog.map((entry) => entry.topicSlug))]
+    .filter((slug) => !known.has(slug))
+    .flatMap((slug) => {
+      const topic = resolveTopic(slug);
+      return topic ? [topic] : [];
+    })
+    .sort((left, right) => left.name.localeCompare(right.name, "es"));
+  const topics = [...pipelineConfig.topics, ...extra];
+  const visibleTopics = 4;
   if (page > 1 && !articles.length) notFound();
   return (
     <>
@@ -68,12 +81,29 @@ export default async function Home({
       </section>
       <nav className="topic-nav" aria-label="Explorar por tema">
         <span>Explorar</span>
-        {pipelineConfig.topics.map((topic) => (
+        {topics.slice(0, visibleTopics).map((topic) => (
           <Link key={topic.slug} href={`/tema/${topic.slug}`}>
             {topic.name}
             <ArrowUpRight size={15} aria-hidden="true" />
           </Link>
         ))}
+        {topics.length > visibleTopics && (
+          <details className="topic-more">
+            <summary>
+              <span className="topic-more-label">Mostrar más temas ({topics.length - visibleTopics})</span>
+              <span className="topic-less-label">Mostrar menos temas</span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </summary>
+            <div className="topic-more-list">
+              {topics.slice(visibleTopics).map((topic) => (
+                <Link key={topic.slug} href={`/tema/${topic.slug}`}>
+                  {topic.name}
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          </details>
+        )}
       </nav>
       <section aria-labelledby="latest">
         <div className="section-heading">

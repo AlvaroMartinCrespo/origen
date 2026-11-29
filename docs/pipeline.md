@@ -8,9 +8,7 @@ Vercel ejecuta `/api/cron/daily` a partir de las 04:20 UTC. La ruta autentica an
 
 ## 2. Cola y brief
 
-El identificador interno del trabajo es único; no es el título final. Para actualidad se encola `sources: []` y se envía a Gemini la fecha y los títulos existentes. Gemini selecciona el tema, investiga con `google_search` y devuelve el artículo final en la misma petición. Los enlaces se extraen exclusivamente de `groundingMetadata`, nunca del JSON redactado. Se requieren al menos dos URLs distintas con soporte de grounding; no equivalen a una verificación editorial independiente ni aseguran que sean medios independientes. Si faltan, se reintenta sin publicar una noticia sin referencias. Los enlaces pueden ser redirecciones de Google.
-
-**Importante: autorización contractual.** Las [condiciones de Gemini API](https://ai.google.dev/gemini-api/terms#grounding-with-google-search) restringen la exhibición y almacenamiento de los resultados de Google Search a quien inició la consulta y a usos específicos. Este flujo de blog público no se debe activar bajo esas condiciones estándar. `GEMINI_PUBLIC_GROUNDING_AUTHORIZED` está desactivado por defecto y solo debe fijarse a `true` si se dispone de autorización contractual de Google para almacenamiento, redistribución y presentación de las citas y se cumplen las condiciones aplicables sobre Search Suggestions. Sin esa autorización, emplear un proveedor de búsqueda que permita publicar y conservar resultados, integrado como herramienta de Gemini. Esta alternativa requiere otra integración y no está implementada aquí.
+El identificador interno del trabajo es único; no es el título final. Para el flujo automático/manual se usa `sources: []`, incluso en antiguos trabajos autónomos pendientes. El calendario (`src/config/editorial.ts`) reparte veinte ámbitos temáticos y seis perspectivas. Gemini recibe el tema, el enfoque, los últimos 500 títulos no archivados y hasta 40 resúmenes recientes acotados. Selecciona un subtema específico y escribe un análisis de texto en una sola petición sin herramientas de búsqueda. El contenido no es actualidad verificada. Los enlaces inventados se descartan. El modelo predeterminado es `gemini-3.5-flash-lite`; se mantiene la configuración por entorno. La variable `GEMINI_PUBLIC_GROUNDING_AUTHORIZED` ya no es necesaria. Las publicaciones anteriores y sus fuentes se conservan.
 
 El cron procesa el trabajo elegible más antiguo (puede ser un reintento previo), y la creación manual procesa su propia solicitud.
 
@@ -22,7 +20,7 @@ El CLI temático con `--source` conserva el flujo anterior de fuentes explícita
 
 La reserva de cuota se serializa sobre `site_settings/ai_budget` en una transacción que también crea el registro de uso. Cuenta todos los intentos antes de llamar a Gemini: por defecto, dos solicitudes por minuto y diez por día UTC. Estos valores **no describen las cuotas comerciales de Google**: deben ajustarse a las del proyecto real.
 
-Si no hay cuota, se difiere el trabajo sin consumir un intento. Los errores reintentan con espera exponencial hasta tres intentos. El proveedor dispone de un timeout de 90 segundos para actualidad (45 para CLI temático) y exige una respuesta completa, JSON válido y contrato Zod correcto.
+Si no hay cuota, se difiere el trabajo sin consumir un intento. Los errores transitorios reintentan con espera exponencial hasta tres intentos; los 429 esperan al menos 15 minutos y los errores de configuración o cuota explícita cero no se reintentan. El proveedor dispone de un timeout de 60 segundos y exige una respuesta completa, JSON válido y contrato Zod correcto.
 
 ## 4. Calidad y revisión
 
@@ -30,8 +28,8 @@ Controles actuales:
 
 - Contrato completo y límites de cada campo.
 - Tres secciones y 350 palabras como mínimo.
-- Para actualidad se exigen dos referencias de grounding; para el CLI temático las fuentes siguen siendo opcionales. Cualquier cita incluida debe corresponder a material recuperado o a metadatos de Google Search. Las secciones sin evidencias usan una lista de citas vacía.
-- Duplicidad léxica del título respecto al catálogo consultado.
+- Las fuentes son opcionales; el flujo autónomo no tiene fuentes. El CLI puede aportar fuentes explícitas en temas no autónomos. Las secciones sin evidencia usan una lista de citas vacía.
+- Duplicidad léxica de títulos y resúmenes respecto al catálogo reciente. Si un análisis autónomo es demasiado parecido, se rechaza antes de guardar y el siguiente intento cambia su enfoque. No es una comprobación semántica completa.
 - Indicador del modelo y términos sensibles en texto, FAQ, entidades y temas sugeridos.
 
 No se comprueba semánticamente que cada cita sostenga todas las afirmaciones. **Los artículos aptos se guardan en `scheduled` automáticamente; los demás, en `review`.** Texto, fuentes, controles, versión, slug y finalización del trabajo se guardan en una única transacción. La programación automática no rellena `last_reviewed_at` ni `reviewed_by`.
@@ -44,7 +42,7 @@ Para revisar contenido sensible, la administración exige leer el artículo y co
 
 Los relacionados se calculan sobre hasta cuatro artículos públicos recientes del mismo hub. Se revalidan artículos, portada, hubs, sitemap, RSS y `llms.txt`. Archivar un artículo también lo excluye de las consultas públicas y de relacionados.
 
-La ausencia de referencias impide generar una publicación autónoma de actualidad. La ejecución diaria sigue dependiendo de Firebase, Gemini, cuota y contenido válido: no puede garantizarse una publicación ante una caída del proveedor o un control estructural fallido. No se repite contenido ni se inventan datos para cubrir una fecha.
+La ausencia de referencias permite publicar un análisis de contexto, identificado como no verificado, nunca una noticia confirmada. La ejecución diaria sigue dependiendo de Firebase, Gemini, cuota y contenido válido: no puede garantizarse una publicación ante una caída del proveedor o un control estructural fallido. No se repite contenido ni se inventan datos para cubrir una fecha.
 
 El enlazado contextual dentro de párrafos y su auditoría avanzada quedan pendientes. No se insertan enlaces inventados por la IA.
 

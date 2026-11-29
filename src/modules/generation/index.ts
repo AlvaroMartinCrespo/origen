@@ -1,3 +1,4 @@
+import { editorialFocus } from "@/config/editorial";
 import { slugify } from "@/lib/text";
 import type { GenerationInput } from "@/providers/ai";
 import { topicSlugSchema, type SourceMaterial } from "@/types/content";
@@ -8,6 +9,7 @@ export function buildBrief(
   topicSlug: string,
   sources: SourceMaterial[],
   existingTitles: string[],
+  attempt = 1,
 ): GenerationInput {
   if (title.trim().length < 12 || !slugify(title))
     throw new Error("El tema debe ser concreto y tener al menos 12 caracteres");
@@ -16,7 +18,8 @@ export function buildBrief(
     title: title.trim(),
     topicSlug,
     autonomous: topicSlug === "actualidad",
-    intent: topicSlug === "actualidad" || sources.length ? "explicar" : "analizar",
+    ...(topicSlug === "actualidad" ? { editorialFocus: editorialFocus(title, attempt) } : {}),
+    intent: sources.length ? "explicar" : "analizar",
     asOf: new Date().toISOString(),
     questions: [
       `Que sabemos sobre ${title}?`,

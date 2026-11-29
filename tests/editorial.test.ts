@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { articleFixture, sourceFixtures, groundedFixtures } from "./fixtures";
+import { articleFixture, sourceFixtures, textArticleFixture } from "./fixtures";
 import { slugify } from "@/lib/text";
 import { resolveTopic } from "@/config/pipeline";
 
@@ -37,7 +37,7 @@ vi.mock("@/lib/firebase", () => ({
   },
 }));
 vi.mock("@/modules/jobs/storage", () => ({
-  existingTitles: mocks.titles,
+  existingEditorialHistory: mocks.titles,
   claimGenerationJob: mocks.claim,
   reserveAIRequest: mocks.reserve,
   completeGeneration: mocks.complete,
@@ -77,7 +77,7 @@ beforeEach(() => {
     queued: true,
     slug: "seleccion-editorial",
   });
-  mocks.titles.mockResolvedValue(["Un asunto ya publicado"]);
+  mocks.titles.mockResolvedValue([{ title: "Un asunto ya publicado", summary: "" }]);
   mocks.claim.mockResolvedValue({
     id: "job",
     attempts: 1,
@@ -91,9 +91,8 @@ beforeEach(() => {
   });
   mocks.reserve.mockResolvedValue("usage");
   mocks.generate.mockResolvedValue({
-    content: articleFixture(),
+    content: textArticleFixture(),
     topicSlug: "cultura",
-    sources: groundedFixtures,
     inputTokens: 10,
     outputTokens: 20,
   });
@@ -147,7 +146,7 @@ describe("descubrimiento autonomo compartido", () => {
   it("no consulta RSS, candidatos ni descarga fuentes, aunque existan errores externos", async () => {
     mocks.feed.mockRejectedValue(new Error("No disponible"));
     await expect(discoverTopics(true)).resolves.toMatchObject({
-      status: "gemini-search-queued", errors: [], queued: 1,
+      status: "gemini-text-queued", errors: [], queued: 1,
     });
     expect(mocks.feed).not.toHaveBeenCalled();
     expect(mocks.candidates).not.toHaveBeenCalled();
@@ -159,7 +158,7 @@ describe("descubrimiento autonomo compartido", () => {
 });
 
 describe("seleccion editorial de Gemini", () => {
-  it("guarda solo las referencias de Google Search, no las del payload antiguo", async () => {
+  it("ignora las fuentes de trabajos autonomos antiguos", async () => {
     const unused = {
       ...sourceFixtures[0],
       url: "https://www.bbc.com/mundo/otra-noticia",
@@ -176,7 +175,7 @@ describe("seleccion editorial de Gemini", () => {
     await runGenerationJob();
     const saved = mocks.complete.mock.calls[0][1];
     expect(saved.sources).not.toContainEqual(unused);
-    expect(saved.sources).toEqual(groundedFixtures);
+    expect(saved.sources).toEqual([]);
   });
 
   it("rechaza titulos que no permiten una URL valida", async () => {
@@ -209,7 +208,7 @@ describe("seleccion editorial de Gemini", () => {
     );
   });
 
-  it("no programa una seleccion autonoma sin fuentes citadas y recuperadas", async () => {
+  it("permite un analisis autonomo sin fuentes", async () => {
     mocks.claim.mockResolvedValue({
       id: "job",
       attempts: 1,
@@ -232,11 +231,20 @@ describe("seleccion editorial de Gemini", () => {
       inputTokens: 0,
       outputTokens: 0,
     });
+    await expect(runGenerationJob()).resolves.toMatchObject({ status: "scheduled" });
+    expect(mocks.complete).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ sources: [], quality: expect.objectContaining({ eligible: true }) }));
+  });
+
+  it("no guarda un analisis que repite el resumen de otro articulo", async () => {
+    mocks.titles.mockResolvedValue([{ title: "Otro titulo muy diferente", summary: textArticleFixture().answerSummary }]);
     await expect(runGenerationJob()).resolves.toMatchObject({ status: "retry-or-failed" });
     expect(mocks.complete).not.toHaveBeenCalled();
-    expect(mocks.update).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-      error_message: expect.stringContaining("Google Search"),
-    }));
+  });
+
+  it.each(["Gemini HTTP 404: modelo inexistente", 'Gemini HTTP 429: {"quotaValue":"0"}'])("no reintenta un fallo permanente: %s", async (message) => {
+    mocks.generate.mockRejectedValue(new Error(message));
+    await runGenerationJob();
+    expect(mocks.update).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ status: "failed" }));
   });
 
   it("respeta la cuota antes de pedir a Gemini la seleccion y redaccion", async () => {

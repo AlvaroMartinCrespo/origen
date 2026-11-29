@@ -1,5 +1,5 @@
 import { pipelineConfig } from "@/config/pipeline";
-import { normalizeText, similarity } from "@/lib/text";
+import { normalizeText, similarity, editorialSimilarity } from "@/lib/text";
 import {
   contentSchema,
   type ArticleContent,
@@ -35,6 +35,7 @@ export function evaluateQuality(
   content: ArticleContent,
   sources: SourceMaterial[],
   existingTitles: string[],
+  existingSummaries: string[] = [],
 ) {
   const text = [
     content.title,
@@ -85,9 +86,12 @@ export function evaluateQuality(
       check: "duplicate",
       passed: existingTitles.every(
         (title) =>
-          similarity(content.title, title) < pipelineConfig.duplicateThreshold,
+          similarity(content.title, title) < pipelineConfig.duplicateThreshold &&
+          editorialSimilarity(content.title, title) < 0.65,
+      ) && existingSummaries.every((summary) =>
+        !summary || editorialSimilarity(content.answerSummary, summary) < 0.65,
       ),
-      details: "Comparacion lexica; la deduplicacion semantica queda pendiente",
+      details: "Comparacion de titulos y resumenes por terminos significativos; no garantiza equivalencia semantica",
     },
     {
       check: "sensitive",

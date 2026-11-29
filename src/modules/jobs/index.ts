@@ -13,7 +13,7 @@ import {
   claimGenerationJob,
   completeGeneration,
   type CompletedGeneration,
-  existingTitles,
+  existingEditorialHistory,
   reserveAIRequest,
   updateClaimedJob,
 } from "./storage";
@@ -26,7 +26,7 @@ export type GenerationJobResult =
   | CompletedGeneration
   | { status: "idle" }
   | { status: "deferred" }
-  | { status: "retry-or-failed"; jobId: string };
+  | { status: "retry-or-failed"; jobId: string; retry: boolean };
 
 /**
  * Encola idempotentemente por slug sin sobrescribir trabajos existentes.
@@ -106,13 +106,16 @@ export async function runGenerationJob(
   });
   try {
     const payload = jobPayloadSchema.parse(job.payload);
-    const titles = await existingTitles();
+    const history = await existingEditorialHistory();
+    const titles = history.map((entry) => entry.title);
     const brief = buildBrief(
       payload.title,
       payload.topicSlug,
-      payload.sources,
+      payload.topicSlug === "actualidad" ? [] : payload.sources,
       titles,
+      job.attempts,
     );
+    brief.recentArticles = history.slice(0, 40).map((entry) => ({ ...entry, summary: entry.summary.slice(0, 300) }));
     const provider = getAIProvider();
     const usageId = await reserveAIRequest(
       job,
@@ -135,7 +138,7 @@ export async function runGenerationJob(
       jobId: job.id,
       provider: provider.name,
       model: env.GEMINI_MODEL,
-      sources: payload.sources.length,
+      sources: brief.sources.length,
     });
     const output = await provider.generate(brief);
     logInfo(scope, "Respuesta de IA recibida y validada", {
@@ -148,23 +151,13 @@ export async function runGenerationJob(
       input_tokens: output.inputTokens,
       output_tokens: output.outputTokens,
     });
-    const sources: SourceMaterial[] = brief.autonomous
-      ? (output.sources ?? [])
-      : payload.sources;
-    const quality = evaluateQuality(output.content, sources, titles);
+    const sources = brief.sources;
+    const quality = evaluateQuality(output.content, sources, titles, history.map((entry) => entry.summary));
     const slug = slugify(output.content.title);
     if (!slug)
       throw new Error("El titulo generado no permite crear una URL valida");
-    if (
-      brief.autonomous &&
-      new Set(
-        sources
-          .filter((source) => source.grounded === true)
-          .map((source) => source.url),
-      ).size < 2
-    ) {
-      throw new Error("La publicacion de actualidad requiere al menos dos referencias de Google Search");
-    }
+    if (brief.autonomous && quality.checks.some((check) => check.check === "duplicate" && !check.passed))
+      throw new Error("Contenido demasiado similar a otro articulo; elegir un enfoque distinto");
     const failedChecks = quality.checks.filter((check) => !check.passed);
     if (failedChecks.length)
       logWarn(
@@ -188,7 +181,11 @@ export async function runGenerationJob(
     logInfo(scope, "Articulo guardado", { jobId: job.id, ...completed });
     return completed;
   } catch (error) {
-    const willRetry = job.attempts < pipelineConfig.maxAttempts;
+    const message = error instanceof Error ? redact(error.message) : "Fallo no identificado";
+    // Los fallos de configuración no deben consumir más peticiones automáticamente.
+    const permanent = /Gemini HTTP (400|401|403|404)\b|limit:\s*0\b|"quotaValue"\s*:\s*"?0"?\b/i.test(message);
+    const willRetry = !permanent && job.attempts < pipelineConfig.maxAttempts;
+    const quotaDelay = /Gemini HTTP 429\b/.test(message) ? 15 * 60_000 : 0;
     logError(scope, error, {
       jobId: job.id,
       attempt: job.attempts,
@@ -196,16 +193,14 @@ export async function runGenerationJob(
       outcome: willRetry ? "reintento programado" : "trabajo fallido",
     });
     await updateClaimedJob(job, {
-      status: job.attempts >= pipelineConfig.maxAttempts ? "failed" : "pending",
+      status: willRetry ? "pending" : "failed",
       run_after: new Date(
         Date.now() +
-          pipelineConfig.retryBaseSeconds * 2 ** (job.attempts - 1) * 1000,
+          Math.max(quotaDelay, pipelineConfig.retryBaseSeconds * 2 ** (job.attempts - 1) * 1000),
       ).toISOString(),
       error_message:
-        error instanceof Error
-          ? redact(error.message).slice(0, 500)
-          : "Fallo no identificado",
+        message.slice(0, 4000),
     });
-    return { status: "retry-or-failed", jobId: job.id };
+    return { status: "retry-or-failed", jobId: job.id, retry: willRetry };
   }
 }

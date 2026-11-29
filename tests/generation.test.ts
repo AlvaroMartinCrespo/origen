@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { editorialFocus, editorialThemes } from "@/config/editorial";
 import { buildBrief } from "@/modules/generation";
 import { GeminiProvider } from "@/providers/ai/gemini";
 import { isAuthorized } from "@/lib/http";
@@ -47,6 +48,11 @@ describe("brief y proveedor", () => {
       buildBrief("Exploracion planetaria", "espacio", [source], []).sources,
     ).toEqual([source]);
   });
+  it("reparte veinte temas durante veinte dias y cambia el enfoque al reintentar", () => {
+    const themes = Array.from({ length: 20 }, (_, i) => editorialFocus(`Seleccion editorial de actualidad (2026-11-${String(i + 1).padStart(2, "0")})`).theme);
+    expect(new Set(themes).size).toBe(editorialThemes.length);
+    expect(editorialFocus("solicitud manual", 2)).not.toEqual(editorialFocus("solicitud manual", 1));
+  });
   it("no expone rutas cron si el secreto no esta configurado", () => {
     expect(
       isAuthorized(new Request("http://localhost/api/cron/generate")),
@@ -57,46 +63,24 @@ describe("brief y proveedor", () => {
     expect(provider.name).toBe("gemini");
     expect(provider.limits.requestsPerDay).toBeGreaterThan(0);
   });
-  it("investiga y redacta en una sola llamada, con citas de los metadatos y no del JSON", async () => {
+  it("genera texto en una sola llamada sin herramientas ni autorizacion, y descarta citas inventadas", async () => {
     vi.spyOn(environment, "requireEnv").mockReturnValue("test-key-not-for-production");
-    vi.stubEnv("GEMINI_PUBLIC_GROUNDING_AUTHORIZED", "true");
+    vi.stubEnv("GEMINI_PUBLIC_GROUNDING_AUTHORIZED", "false");
     const article = articleFixture();
     article.sections[0].sourceUrls = ["https://inventada.example/"];
     const text = JSON.stringify({ ...article, topicSlug: "espacio" });
-    const refs = ["https://science.nasa.gov/", "https://www.esa.int/"];
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      candidates: [{ finishReason: "STOP", content: { parts: [{ text }] },
-        groundingMetadata: {
-          webSearchQueries: ["actualidad exploracion planetaria"],
-          groundingChunks: refs.map((uri) => ({ web: { uri, title: "Observacion" } })),
-          groundingSupports: [{ segment: { text: article.sections[0].paragraphs[0] }, groundingChunkIndices: [0, 1] }],
-        },
-      }],
+      candidates: [{ finishReason: "STOP", content: { parts: [{ text }] } }],
     })));
     vi.stubGlobal("fetch", fetchMock);
     const result = await new GeminiProvider().generate(buildBrief("Seleccion editorial de actualidad", "actualidad", [], []));
     expect(fetchMock).toHaveBeenCalledOnce();
     const request = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(request.tools).toEqual([{ google_search: {} }]);
-    expect(request.generationConfig).not.toHaveProperty("responseMimeType");
-    expect(result.sources?.map((source) => source.url)).toEqual(refs);
-    expect(result.content.sections[0].sourceUrls).toEqual(refs);
-    expect(result.sources?.every((source) => source.grounded)).toBe(true);
-  });
-
-  it("rechaza una noticia con enlaces inventados y sin grounding real", async () => {
-    vi.stubEnv("GEMINI_PUBLIC_GROUNDING_AUTHORIZED", "true");
-    vi.spyOn(environment, "requireEnv").mockReturnValue("test-key-not-for-production");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify({ ...articleFixture(), topicSlug: "espacio" }) }] } }] }))));
-    await expect(new GeminiProvider().generate(buildBrief("Seleccion editorial de actualidad", "actualidad", [], []))).rejects.toThrow("Google Search");
-  });
-
-  it("no usa Google Search para redistribuir resultados sin autorizacion", async () => {
-    vi.stubEnv("GEMINI_PUBLIC_GROUNDING_AUTHORIZED", "false");
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    await expect(new GeminiProvider().generate(buildBrief("Seleccion editorial de actualidad", "actualidad", [], []))).rejects.toThrow("autorizacion");
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(request).not.toHaveProperty("tools");
+    expect(request.generationConfig.responseMimeType).toBe("application/json");
+    expect(JSON.parse(request.contents[0].parts[0].text).editorialFocus).toEqual(expect.objectContaining({ theme: expect.any(String), angle: expect.any(String) }));
+    expect(result.sources).toBeUndefined();
+    expect(result.content.sections.every((section) => !section.sourceUrls.length)).toBe(true);
   });
 
   it.each([139, 140, 160, 161])(

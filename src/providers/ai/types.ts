@@ -8,6 +8,8 @@ export interface GenerationInput {
   topicSlug: string;
   /** Permite elegir asunto, titulo y categoria a partir del conjunto de fuentes. */
   autonomous?: boolean;
+  /** Tema concreto y perspectiva sugeridos por el calendario editorial. */
+  editorialFocus?: { theme: string; angle: string };
   /** Intencion concreta de busqueda. */
   intent: "explicar" | "analizar";
   /** Fecha real del brief; no acredita la actualidad de hechos sin fuentes. */
@@ -18,6 +20,8 @@ export interface GenerationInput {
   sources: SourceMaterial[];
   /** Titulos publicados para evitar canibalizacion. */
   existingTitles: string[];
+  /** Resumen de articulos recientes para distinguir enfoques con titulos diferentes. */
+  recentArticles?: { title: string; summary: string }[];
 }
 
 /** Respuesta comun a cualquier proveedor. */
@@ -26,7 +30,7 @@ export interface GenerationOutput {
   topicSlug?: string;
   /** Contenido validado. */
   content: ArticleContent;
-  /** Referencias reales devueltas por Google Search en la seleccion autonoma. */
+  /** Campo legado de adaptadores; el generador de texto no produce fuentes. */
   sources?: SourceMaterial[];
   /** Tokens de entrada informados por el proveedor. */
   inputTokens: number;

@@ -51,7 +51,7 @@ export async function createPublication(): Promise<void> {
       destination = "/admin?creation=pending";
     } else {
       step = "generation";
-      logInfo(scope, "Fase 2/3: Gemini busca en Internet y redacta el articulo", {
+      logInfo(scope, "Fase 2/3: Gemini elige un enfoque y redacta el analisis", {
         slug: queued.slug,
       });
       const result = await runGenerationJob(documentKey(queued.slug));
@@ -68,10 +68,10 @@ export async function createPublication(): Promise<void> {
       } else if (result.status === "retry-or-failed") {
         logWarn(
           scope,
-          "La generacion fallo y el trabajo queda para reintento; el error exacto esta en el registro de generacion y en la cola",
+          "La generacion fallo; el estado y el error exacto estan en el registro de generacion y en la cola",
           { ...result },
         );
-        destination = "/admin?creation=pending&step=generation";
+        destination = `/admin?creation=${result.retry === false ? "failed" : "pending"}&step=generation`;
       } else {
         logWarn(scope, "La generacion no produjo un articulo", { ...result });
         destination = `/admin?creation=${result.status === "deferred" ? "deferred" : "pending"}`;

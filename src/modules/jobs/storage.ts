@@ -43,16 +43,20 @@ export interface CompletedGeneration {
   score: number;
 }
 
-/** Recupera titulos recientes para deduplicar sin leer payloads privados. */
-export async function existingTitles(): Promise<string[]> {
+/** Historial reciente para comparar asuntos y enfoques sin otra peticion de IA. */
+export async function existingEditorialHistory(): Promise<{ title: string; summary: string }[]> {
   const pages = await adminDatabase()
     .collection("pages")
     .orderBy("created_at", "desc")
     .limit(500)
+    .select("status", "title", "content.answerSummary")
     .get();
   return pages.docs
     .filter((page) => page.get("status") !== "archived")
-    .map((page) => z.string().parse(page.get("title")));
+    .map((page) => ({
+      title: z.string().parse(page.get("title")),
+      summary: z.string().catch("").parse(page.get("content.answerSummary")),
+    }));
 }
 
 /**

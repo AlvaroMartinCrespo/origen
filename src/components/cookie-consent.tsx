@@ -8,13 +8,13 @@ import {
   type CookieChoice,
 } from "@/lib/cookie-consent";
 
-/** Aviso inferior no bloqueante que se cierra al guardar una eleccion explicita. */
+/** Dialogo en la capa superior del navegador, accesible incluso en pantallas pequeñas. */
 export function CookieConsent() {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!getCookieConsent()) dialog?.show();
+    if (!getCookieConsent() && dialog && !dialog.open) dialog.showModal();
     return () => dialog?.close();
   }, []);
 
@@ -32,7 +32,10 @@ export function CookieConsent() {
       <button
         className="cookie-preferences"
         type="button"
-        onClick={() => dialogRef.current?.show()}
+        onClick={() => {
+          const dialog = dialogRef.current;
+          if (dialog && !dialog.open) dialog.showModal();
+        }}
       >
         <Settings2 size={15} aria-hidden="true" /> Cookies
       </button>

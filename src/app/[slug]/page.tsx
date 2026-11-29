@@ -105,6 +105,9 @@ export default async function ArticlePage({
             · <Link href="/sobre-origen">Politica editorial</Link>
           </p>
         </header>
+        {!article.sources.length && (
+          <p className="disclosure">Análisis de contexto generado con IA, sin verificación de noticias recientes.</p>
+        )}
         <p className="answer-summary">{article.content.answerSummary}</p>
         {article.content.sections.map((section, index) => (
           <section key={index}>

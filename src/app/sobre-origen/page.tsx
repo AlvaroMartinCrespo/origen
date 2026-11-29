@@ -45,8 +45,7 @@ export default function AboutPage() {
       <section>
         <h2>Como se prepara cada pagina</h2>
         <p>
-          Se buscan temas actuales y fuentes cuando estan disponibles. Si no las
-          hay, se prepara un analisis de futuro sin inventar referencias.
+          Se eligen asuntos de interés editorial y se generan análisis con IA, sin búsqueda web en tiempo real. Cuando se aportan fuentes explícitas, se pueden citar. Sin ellas, se explica el contexto o posibles escenarios, sin inventar referencias.
           Despues se comprueba su estructura, longitud, citas y posible
           duplicidad. Estos controles automaticos no garantizan la exactitud de
           cada afirmacion: el contenido puede contener errores y debe

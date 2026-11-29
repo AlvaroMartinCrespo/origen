@@ -46,3 +46,9 @@ export const groundedFixtures: SourceMaterial[] = sourceFixtures.map((source) =>
   text: "",
   grounded: true,
 }));
+
+/** Analisis de texto puro, sin citas de actualidad verificadas. */
+export function textArticleFixture(): ArticleContent {
+  const content = articleFixture();
+  return { ...content, sections: content.sections.map((section) => ({ ...section, sourceUrls: [] })) };
+}

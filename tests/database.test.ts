@@ -8,7 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { articleFixture, sourceFixtures, groundedFixtures } from "./fixtures";
+import { articleFixture, sourceFixtures } from "./fixtures";
 
 /** Proveedor y descargas simulados; la base de datos si es el emulador oficial. */
 const mocks = vi.hoisted(() => ({
@@ -433,7 +433,7 @@ describe.skipIf(!emulator)("Firestore: pipeline y publicacion diaria", () => {
   });
 
   it("encola una solicitud de actualidad sin descargar RSS ni candidatos", async () => {
-    expect(await discoverTopics()).toMatchObject({ discovered: 0, queued: 1, errors: [], status: "gemini-search-queued" });
+    expect(await discoverTopics()).toMatchObject({ discovered: 0, queued: 1, errors: [], status: "gemini-text-queued" });
     const jobs = await adminDatabase().collection("generation_jobs").get();
     expect(jobs.size).toBe(1);
     expect(jobs.docs[0].get("payload.sources")).toEqual([]);
@@ -451,15 +451,15 @@ describe.skipIf(!emulator)("Firestore: pipeline y publicacion diaria", () => {
     expect(await discoverTopics()).toMatchObject({ queued: 0, status: "already-queued" });
   }, 20000);
 
-  it("publica y conserva las fuentes devueltas por Gemini", async () => {
-    mocks.generate.mockResolvedValue({ content: articleFixture(), sources: groundedFixtures, inputTokens: 10, outputTokens: 20 });
-    expect(await discoverTopics()).toMatchObject({ queued: 1, status: "gemini-search-queued" });
+  it("publica un analisis de texto sin inventar fuentes", async () => {
+    mocks.generate.mockResolvedValue({ content: { ...articleFixture(), sections: articleFixture().sections.map(section => ({ ...section, sourceUrls: [] })) }, inputTokens: 10, outputTokens: 20 });
+    expect(await discoverTopics()).toMatchObject({ queued: 1, status: "gemini-text-queued" });
     expect(await runGenerationJob()).toMatchObject({ status: "scheduled" });
-    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ autonomous: true, intent: "explicar", sources: [] }));
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ autonomous: true, intent: "analizar", sources: [] }));
     expect(await publishDuePages()).toEqual({ published: 1 });
     const pages = await getPublishedPages();
     expect(pages.articles).toHaveLength(1);
-    expect(pages.articles[0].sources.map((source) => source.url)).toEqual(groundedFixtures.map((source) => source.url));
+    expect(pages.articles[0].sources).toEqual([]);
   });
 
   it("persiste metricas y cursor de Search Console de forma idempotente", async () => {

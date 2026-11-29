@@ -115,6 +115,11 @@ describe("creacion manual", () => {
     expect(mocks.publish).not.toHaveBeenCalled();
   });
 
+  it("no anuncia un reintento cuando el fallo es permanente", async () => {
+    mocks.generate.mockResolvedValue({ status: "retry-or-failed", retry: false });
+    await expect(createPublication()).rejects.toThrow("creation=failed&step=generation");
+  });
+
   it("no expone errores internos al administrador", async () => {
     mocks.discover.mockRejectedValue(new Error("credencial privada"));
     const failure = createPublication();

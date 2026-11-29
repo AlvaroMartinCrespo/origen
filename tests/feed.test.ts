@@ -6,6 +6,7 @@ import { Feed } from "@/components/feed";
 vi.mock("server-only", () => ({}));
 vi.mock("@/modules/publishing", () => ({
   getPublishedPages: async () => ({ articles: [], hasMore: false }),
+  getSitemapPages: async () => [{ slug: "articulo", updatedAt: "2026-01-01", topicSlug: "educacion-internacional" }],
 }));
 
 import Home from "@/app/page";
@@ -33,6 +34,13 @@ describe("presentacion y navegacion del feed", () => {
     expect(markup).toContain('loading="eager"');
     expect(markup).toContain('sizes="100vw"');
     expect(markup).toContain("srcSet=");
+  });
+  it("muestra mas temas bajo un desplegable que incluye categorias dinamicas", async () => {
+    const markup = renderToStaticMarkup(await Home({ searchParams: Promise.resolve({}) }));
+    expect(markup).toContain('class="topic-more"');
+    expect(markup).toContain("Mostrar más temas");
+    expect(markup).toContain('href="/tema/educacion-internacional"');
+    expect(markup).toContain("Mostrar menos temas");
   });
   it("conserva el mensaje vacio y oculta el simbolo decorativo a lectores de pantalla", () => {
     const markup = renderFeed();
