@@ -1,6 +1,6 @@
 import { env } from "@/lib/env";
 
-/** Identidad editorial y URLs; las redes se anaden solo cuando existen perfiles reales. */
+/** Identidad editorial y URLs; las redes del autor son perfiles reales. */
 export const siteConfig = {
   name: "Origen",
   description:
@@ -13,10 +13,28 @@ export const siteConfig = {
     name: "Alvaro Martin Crespo",
     /** Destino visible de la identidad personal. */
     path: "/sobre-origen#autor",
-    /** Ruta local al retrato en public; null hasta recibir la foto real. */
-    image: null as `/${string}` | null,
+    /** Ruta local al retrato en public. */
+    image: "/images/alvaro-martin-crespo.webp" as `/${string}` | null,
     /** Perfiles personales reales; se muestran en la firma y en Person.sameAs. */
-    social: [] as {
+    social: [
+      {
+        name: "LinkedIn",
+        url: "https://www.linkedin.com/in/alvaromartincrespo/",
+      },
+      {
+        name: "Instagram",
+        url: "https://www.instagram.com/alvaro.martin.crespo.00/",
+      },
+      {
+        name: "Bluesky",
+        url: "https://bsky.app/profile/alvaromartincrespo.bsky.social",
+      },
+      {
+        name: "TikTok",
+        url: "https://www.tiktok.com/@alvaro.martin.crespo",
+      },
+      { name: "Portfolio", url: "https://devalvaro.vercel.app/" },
+    ] as {
       /** Nombre de la red. */ name: string;
       /** URL publica del perfil. */ url: string;
     }[],

@@ -89,14 +89,20 @@ describe("SEO y circulacion", () => {
       mainEntity: { "@id": graph[0]["@id"] },
     });
   });
-  it("identifica a Alvaro Martin Crespo como autor personal, sin inventar foto ni redes", () => {
+  it("identifica a Alvaro Martin Crespo como autor personal con su foto y sus redes reales", () => {
     const author = authorJsonLd();
     expect(author).toMatchObject({
       "@type": "Person",
       name: "Alvaro Martin Crespo",
-      sameAs: [],
+      sameAs: [
+        "https://www.linkedin.com/in/alvaromartincrespo/",
+        "https://www.instagram.com/alvaro.martin.crespo.00/",
+        "https://bsky.app/profile/alvaromartincrespo.bsky.social",
+        "https://www.tiktok.com/@alvaro.martin.crespo",
+        "https://devalvaro.vercel.app/",
+      ],
+      image: expect.stringContaining("/images/alvaro-martin-crespo.webp"),
     });
-    expect(author).not.toHaveProperty("image");
     expect(articleJsonLd(article)["@graph"][0]).toMatchObject({
       author,
       publisher: { "@id": expect.stringContaining("#organization") },
