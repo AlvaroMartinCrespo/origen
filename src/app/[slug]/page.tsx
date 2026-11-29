@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { logError } from "@/lib/logger";
+import type { Article } from "@/types/content";
 import { resolveTopic } from "@/config/pipeline";
 import { displayDate, Feed } from "@/components/feed";
 import {
@@ -26,7 +28,29 @@ export async function generateStaticParams(): Promise<{ slug: string }[]> {
 }
 
 /** Comparte una lectura entre metadatos y HTML dentro de la misma peticion. */
-const readPage = cache(getPublishedPage);
+const readPage = cache(async (slug: string) => {
+  try {
+    return await getPublishedPage(slug);
+  } catch (error) {
+    logError("article", error, { step: "read-published-page", slug });
+    throw error;
+  }
+});
+
+/** Los relacionados son complementarios: un fallo de Firestore no bloquea el articulo. */
+async function readRelatedPages(article: Article): Promise<Article[]> {
+  try {
+    return relatedPages(article, await getLinkedPages(article.id));
+  } catch (error) {
+    logError("article", error, {
+      step: "read-related-pages",
+      slug: article.slug,
+      pageId: article.id,
+      topic: article.topicSlug,
+    });
+    return [];
+  }
+}
 
 /** Metadatos exclusivos del articulo y fechas reales para Open Graph. */
 export async function generateMetadata({
@@ -72,7 +96,7 @@ export default async function ArticlePage({
   const article = await readPage((await params).slug);
   if (!article) notFound();
   const topic = resolveTopic(article.topicSlug);
-  const related = relatedPages(article, await getLinkedPages(article.id));
+  const related = await readRelatedPages(article);
   return (
     <>
       <article className="article-body">

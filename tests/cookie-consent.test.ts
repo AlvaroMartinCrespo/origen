@@ -80,10 +80,12 @@ describe("preferencias de cookies", () => {
   });
 
   it("monta juntos el titulo, texto y ambos botones del aviso", () => {
-    const markup = renderToStaticMarkup(createElement(CookieConsentNotice, { choose: vi.fn() }));
+    const markup = renderToStaticMarkup(createElement(CookieConsentNotice, { choose: vi.fn(), dismiss: vi.fn() }));
     expect(markup).toContain('role="dialog"');
     expect(markup).toContain('aria-labelledby="cookie-title"');
     expect(markup).toContain('aria-describedby="cookie-description"');
+    expect(markup).toContain('aria-label="Cerrar aviso de cookies sin aceptar cookies opcionales"');
+    expect(markup).toContain('class="cookie-dialog-close"');
     expect(markup).toContain("Solo necesarias");
     expect(markup).toContain("Aceptar");
     expect(markup).toContain("Elige tus preferencias de cookies.");

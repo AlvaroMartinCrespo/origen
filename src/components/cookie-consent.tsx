@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Cookie, Settings2 } from "lucide-react";
+import { Cookie, Settings2, X } from "lucide-react";
 import {
   getCookieConsent,
   saveCookieConsent,
@@ -24,12 +24,26 @@ function subscribeConsent(onChange: () => void): () => void {
 }
 
 /** Aviso no bloqueante: titulo y botones se montan y desmontan juntos. */
-export function CookieConsentNotice({ choose }: { choose: (choice: CookieChoice) => void }) {
+export function CookieConsentNotice({
+  choose,
+  dismiss,
+}: {
+  choose: (choice: CookieChoice) => void;
+  dismiss: () => void;
+}) {
   return (
     <section className="cookie-dialog" role="dialog" aria-labelledby="cookie-title" aria-describedby="cookie-description">
       <div className="cookie-dialog-heading">
         <Cookie size={20} aria-hidden="true" />
         <h2 id="cookie-title">Cookies</h2>
+        <button
+          className="cookie-dialog-close"
+          type="button"
+          aria-label="Cerrar aviso de cookies sin aceptar cookies opcionales"
+          onClick={dismiss}
+        >
+          <X size={22} aria-hidden="true" />
+        </button>
       </div>
       <p id="cookie-description">Elige tus preferencias de cookies.</p>
       <div className="cookie-dialog-actions">
@@ -52,12 +66,18 @@ export function CookieConsent() {
     setOverride(false);
   }
 
+  function dismiss(): void {
+    // No se concede consentimiento opcional al cerrar. Conserva una eleccion previa.
+    if (stored === null) saveCookieConsent("necessary");
+    setOverride(false);
+  }
+
   return (
     <>
       <button className="cookie-preferences" type="button" onClick={() => setOverride(true)}>
         <Settings2 size={15} aria-hidden="true" /> Cookies
       </button>
-      {visible && createPortal(<CookieConsentNotice choose={choose} />, document.body)}
+      {visible && createPortal(<CookieConsentNotice choose={choose} dismiss={dismiss} />, document.body)}
     </>
   );
 }

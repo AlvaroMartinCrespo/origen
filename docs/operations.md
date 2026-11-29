@@ -149,3 +149,27 @@ En local aparecen en la terminal donde corre `npm run dev`; en Vercel, en
   (clave invalida, modelo inexistente, cuota...) y queda tambien en `error_message`
   del trabajo, visible en la tabla *Cola reciente*.
 - **Descubrimiento**: cada feed o fuente que falla se registra con su URL y su causa.
+
+
+### Si un articulo publicado devuelve HTTP 500 / React #441
+
+El error #441 es un error generico de renderizado del servidor en produccion.
+En los logs de Vercel, filtra por el slug del articulo y busca `[origen:article]`.
+`read-published-page` identifica un fallo de lectura/validacion principal;
+`read-related-pages` identifica un fallo de la consulta complementaria, que ya
+no impide mostrar el articulo. La pantalla de error muestra el digest de Next
+cuando esta disponible, sin revelar mensajes privados.
+
+En Firebase, comprueba que el indice compuesto de `pages` con `status` ASC,
+`topic_slug` ASC y `published_at` DESC esta habilitado, ademas del indice general.
+El indice ya esta definido en `firestore.indexes.json`. Para desplegar solo los
+indices en el proyecto correcto (sin tocar las reglas):
+
+```bash
+npx firebase-tools deploy --only firestore:indexes --project TU_PROJECT_ID
+```
+
+Comprueba el estado de los indices en la consola de Firestore y espera a que
+esten habilitados. Si el proyecto es compartido, revisa los indices existentes
+antes de aceptar cambios o eliminaciones. Verifica la URL del articulo y su hub
+tematico tras el despliegue. No es necesario regenerar articulos ni borrar datos.

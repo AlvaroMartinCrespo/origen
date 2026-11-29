@@ -3,7 +3,7 @@ import Parser from "rss-parser";
 import type { Article } from "@/types/content";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { articleFixture } from "./fixtures";
+import { articleFixture, textArticleFixture } from "./fixtures";
 
 /** Consultas simuladas: las rutas nunca acceden a borradores ni a servicios reales. */
 const publishing = vi.hoisted(() => ({
@@ -38,6 +38,7 @@ import robots from "@/app/robots";
 import manifest from "@/app/manifest";
 import ArticlePage, { generateMetadata } from "@/app/[slug]/page";
 import { AuthorSignature } from "@/components/author-signature";
+import ErrorPage from "@/app/error";
 
 /** Contenido con caracteres que rompen XML o Markdown si se interpolan sin escapar. */
 const article = {
@@ -99,6 +100,44 @@ describe("rutas SEO y GEO", () => {
       ],
       openGraph: { authors: ["https://origen.example/sobre-origen#autor"] },
     });
+  });
+  it("sirve el articulo publicado aunque falle el indice de relacionados", async () => {
+    const content = textArticleFixture();
+    const current = { ...article, id: "published", content, sources: [], lastReviewedAt: null };
+    publishing.getPublishedPage.mockResolvedValue(current);
+    publishing.getLinkedPages.mockRejectedValueOnce(
+      Object.assign(new Error("The query requires an index"), { code: 9 }),
+    );
+    const params = Promise.resolve({ slug: article.slug });
+    const html = renderToStaticMarkup(await ArticlePage({ params }));
+    expect(html).toContain(content.title);
+    expect(html).toContain(content.answerSummary);
+    expect(html).toContain('type="application/ld+json"');
+    expect(html).not.toContain("Sigue explorando");
+    expect(publishing.getLinkedPages).toHaveBeenCalledWith(current.id);
+    expect(await generateMetadata({ params })).toMatchObject({
+      title: { absolute: `${content.metaTitle} | Origen` },
+    });
+  });
+  it("conserva los relacionados cuando Firestore responde correctamente", async () => {
+    const current = { ...article, id: "published", content: textArticleFixture(), sources: [], lastReviewedAt: null };
+    const related = { ...current, id: "related", slug: "otro-articulo", content: { ...current.content, title: "Otro articulo de ciencia" } };
+    publishing.getPublishedPage.mockResolvedValue(current);
+    publishing.getLinkedPages.mockResolvedValueOnce([related]);
+    const html = renderToStaticMarkup(await ArticlePage({ params: Promise.resolve({ slug: article.slug }) }));
+    expect(html).toContain("Sigue explorando");
+    expect(html).toContain('href="/otro-articulo"');
+  });
+  it("no oculta errores de la lectura principal", async () => {
+    const error = new Error("No se puede leer el articulo");
+    publishing.getPublishedPage.mockRejectedValueOnce(error);
+    await expect(ArticlePage({ params: Promise.resolve({ slug: article.slug }) })).rejects.toThrow(error.message);
+  });
+  it("muestra solo la referencia opaca del error, no sus detalles privados", () => {
+    const error = Object.assign(new Error("detalle privado"), { digest: "12345" });
+    const html = renderToStaticMarkup(createElement(ErrorPage, { error, reset: vi.fn() }));
+    expect(html).toContain("12345");
+    expect(html).not.toContain("detalle privado");
   });
   it("solo muestra el retrato y las redes cuando se configuran datos reales", () => {
     const empty = renderToStaticMarkup(createElement(AuthorSignature));
