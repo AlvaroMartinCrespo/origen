@@ -13,7 +13,7 @@ const envSchema = z.object({
   FIREBASE_CLIENT_EMAIL: optionalValue,
   FIREBASE_PRIVATE_KEY: optionalValue,
   GEMINI_API_KEY: optionalValue,
-  GEMINI_MODEL: z.string().default("gemini-2.5-flash-lite"),
+  GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
   AI_PROVIDER: z.enum(["gemini"]).default("gemini"),
   CRON_SECRET: z.preprocess(
     (value) => (value === "" ? undefined : value),
