@@ -22,7 +22,7 @@ La reserva de cuota se serializa sobre `site_settings/ai_budget` en una transacc
 
 Si no hay cuota, se difiere el trabajo sin consumir un intento. Los errores transitorios reintentan con espera exponencial hasta tres intentos; los 429 esperan al menos 15 minutos y los errores de configuración o cuota explícita cero no se reintentan. El proveedor dispone de un timeout de 60 segundos y exige una respuesta completa, JSON válido y contrato Zod correcto.
 
-## 4. Calidad y revisión
+## 4. Calidad y publicación directa
 
 Controles actuales:
 
@@ -32,13 +32,13 @@ Controles actuales:
 - Duplicidad léxica de títulos y resúmenes respecto al catálogo reciente. Si un análisis autónomo es demasiado parecido, se rechaza antes de guardar y el siguiente intento cambia su enfoque. No es una comprobación semántica completa.
 - Indicador del modelo y términos sensibles en texto, FAQ, entidades y temas sugeridos.
 
-No se comprueba semánticamente que cada cita sostenga todas las afirmaciones. **Los artículos aptos se guardan en `scheduled` automáticamente; los demás, en `review`.** Texto, fuentes, controles, versión, slug y finalización del trabajo se guardan en una única transacción. La programación automática no rellena `last_reviewed_at` ni `reviewed_by`.
-
-Para revisar contenido sensible, la administración exige leer el artículo y consignar revisor. La aprobación vuelve a exigir en una transacción los controles de esquema, estructura, fuentes y duplicidad. Solo el control de sensibilidad puede fallar porque la aprobación es humana y explícita. Los demás controles no se pueden saltar desde el panel.
+No se comprueba semánticamente que cada cita sostenga todas las afirmaciones. **Todas las generaciones válidas (manuales, automáticas y recuperadas de la cola anterior) se guardan directamente como `published`.** Texto, fuentes, controles, versión, slug, fecha pública y finalización del trabajo se guardan en una única transacción. No se crean estados `scheduled` ni `review` para nuevos artículos ni se inventan revisores. La estructura editorial y sensibilidad se registran como avisos; el contrato de contenido, las citas válidas y la deduplicación son comprobaciones técnicas obligatorias. Los trabajos que fallan se reintentan o se marcan como fallidos, sin crear un artículo pendiente de aprobación.
 
 ## 5. Publicación
 
-`GET /api/cron/publish` publica a las 04:20 UTC como máximo una página por día UTC, verificando de nuevo todos los controles para las automáticas y la revisión explícita para las manuales. Examina hasta cinco programadas vencidas y devuelve a revisión las que dejan de ser aptas. `site_settings/daily_publication` reserva la publicación en la misma transacción: reintentar o ejecutar varios cron no publica otra página ese día. Conserva la primera fecha pública y deja el resto de páginas programadas para días siguientes.
+El cron diario genera y publica en la misma ejecución. La reserva diaria de descubrimiento evita encolar más de una nueva solicitud automática por día UTC. La generación procesa un trabajo elegible por ejecución; los límites de cuota y reintentos siguen vigentes.
+
+`GET /api/cron/publish` se conserva para recuperar como máximo una programación antigua vencida por día UTC, sin pedir revisor. Los artículos antiguos en `review` no se publican masivamente: el administrador conserva el botón Publicar ahora, que también permite publicar los `scheduled` futuros sin esperar al cron. Las programaciones antiguas inválidas no se publican. La recuperación de una entrada histórica puede añadir una publicación al artículo nuevo del día.
 
 Los relacionados se calculan sobre hasta cuatro artículos públicos recientes del mismo hub. Se revalidan artículos, portada, hubs, sitemap, RSS y `llms.txt`. Archivar un artículo también lo excluye de las consultas públicas y de relacionados.
 

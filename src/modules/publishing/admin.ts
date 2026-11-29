@@ -89,7 +89,7 @@ export async function getAdminDashboard() {
   };
 }
 
-/** Obtiene contenido completo y controles para que la aprobacion no sea a ciegas. */
+/** Obtiene contenido completo y controles para consultar el contenido y sus avisos. */
 export async function getReviewPage(id: string) {
   await requireAdmin();
   const document = await adminDatabase()
@@ -120,45 +120,6 @@ export async function getReviewPage(id: string) {
         })
         .parse({ ...document.data(), id: document.id })
     : null;
-}
-
-/** Programa una revision humana autenticada si pasan los controles estructurales. */
-export async function approveReviewedPage(
-  id: string,
-  reviewer: string,
-): Promise<boolean> {
-  await requireAdmin();
-  const pageId = z.uuid().parse(id);
-  const reviewerName = z.string().trim().min(3).max(100).parse(reviewer);
-  return monitoredOperation("approve_article", async () => {
-    const database = adminDatabase();
-    return database.runTransaction(async (transaction) => {
-      const reference = database.collection("pages").doc(pageId);
-      const document = await transaction.get(reference);
-      if (!document.exists || document.get("status") !== "review") return false;
-      const checks = z
-        .array(z.object({ check: z.string(), passed: z.boolean() }))
-        .parse(document.get("quality_checks"));
-      if (
-        !["schema", "structure", "sources", "duplicate"].every((name) =>
-          checks.some((check) => check.check === name && check.passed),
-        ) ||
-        !checks.some((check) => check.check === "sensitive") ||
-        checks.some((check) => !check.passed && check.check !== "sensitive")
-      )
-        return false;
-      const now = new Date().toISOString();
-      transaction.update(reference, {
-        status: "scheduled",
-        scheduled_at: now,
-        updated_at: now,
-        reviewed_by: reviewerName,
-        last_reviewed_at: now,
-        auto_publish: false,
-      });
-      return true;
-    });
-  });
 }
 
 /** Archiva una pagina sin borrar su historial y devuelve la URL que debe invalidarse. */

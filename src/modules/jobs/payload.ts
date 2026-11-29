@@ -15,4 +15,5 @@ export const jobPayloadSchema = z.object({
   title: z.string().min(12).max(200),
   topicSlug: topicSlugSchema,
   sources: z.array(jobSourceSchema).max(8),
+  publishImmediately: z.boolean().optional(),
 });

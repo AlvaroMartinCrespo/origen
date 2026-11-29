@@ -265,27 +265,25 @@ h3 {
   font: inherit;
   cursor: pointer;
 }
-/* Native modal top layer avoids footer clipping and stacking conflicts. */
+/* Portal directo en body: no depende del pie ni del dialogo nativo. */
 .cookie-dialog {
   position: fixed;
-  inset: 0;
-  width: min(420px, calc(100% - 32px));
-  max-width: calc(100% - 32px);
-  max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
-  margin: auto;
-  padding: 18px;
-  overflow: auto;
-  overscroll-behavior: contain;
+  z-index: 1000;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--paper);
   color: var(--ink);
   text-align: left;
   box-shadow: 0 16px 64px rgb(0 0 0 / 24%);
-}
-.cookie-dialog::backdrop {
-  background: rgb(0 0 0 / 28%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .cookie-dialog p {
   margin: 0 0 12px;
@@ -334,22 +332,9 @@ h3 {
 .cookie-choice:focus-visible {
   outline-offset: 2px;
 }
-@media (max-width: 640px) {
-  .cookie-dialog {
-    inset: max(12px, env(safe-area-inset-top))
-      max(12px, env(safe-area-inset-right))
-      max(12px, env(safe-area-inset-bottom))
-      max(12px, env(safe-area-inset-left));
-    width: auto;
-    max-width: 420px;
-    max-height: calc(100vh - 24px);
-    max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
-    padding: 14px;
-    margin: auto;
-  }
-}
 @media (max-height: 230px) {
   .cookie-dialog p { display: none; }
+  .cookie-dialog { padding: 8px; }
 }
 .masthead::before {
   content: "";

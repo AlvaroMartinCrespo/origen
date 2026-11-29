@@ -25,9 +25,8 @@ vi.mock("@/modules/jobs", () => ({
 }));
 vi.mock("@/modules/discovery", () => ({ discoverTopics: mocks.discover }));
 vi.mock("@/modules/publishing", () => ({
-  approveReviewedPage: vi.fn(),
   archiveReviewedPage: vi.fn(),
-  publishDuePages: mocks.publish,
+  publishPageNow: mocks.publish,
   getAdminDashboard: mocks.dashboard,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
@@ -37,7 +36,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import { createPublication } from "@/app/admin/actions";
+import { createPublication, publishPage } from "@/app/admin/actions";
 import AdminPage from "@/app/admin/page";
 
 beforeEach(() => {
@@ -50,8 +49,8 @@ beforeEach(() => {
     usage: [],
   });
   mocks.discover.mockResolvedValue({ queued: 1, slug: "seleccion-editorial" });
-  mocks.generate.mockResolvedValue({ status: "scheduled", pageId: "page-id" });
-  mocks.publish.mockResolvedValue({ published: 1 });
+  mocks.generate.mockResolvedValue({ status: "published", pageId: "page-id" });
+  mocks.publish.mockResolvedValue({ status: "published", published: 1 });
 });
 
 describe("creacion manual", () => {
@@ -86,8 +85,14 @@ describe("creacion manual", () => {
     );
     expect(mocks.discover).toHaveBeenCalledWith(true);
     expect(mocks.generate).toHaveBeenCalledWith("key:seleccion-editorial");
-    expect(mocks.publish).toHaveBeenCalledWith("page-id");
+    expect(mocks.publish).not.toHaveBeenCalled();
     expect(mocks.revalidate).toHaveBeenCalledWith("/admin");
+  });
+
+  it("no necesita una segunda escritura si la generacion ya publico atomicamente", async () => {
+    mocks.generate.mockResolvedValue({ status: "published", pageId: "page-id" });
+    await expect(createPublication()).rejects.toThrow("/admin/page-id?creation=published");
+    expect(mocks.publish).not.toHaveBeenCalled();
   });
 
   it("no ejecuta otra solicitud si no se ha encolado una nueva", async () => {
@@ -97,12 +102,25 @@ describe("creacion manual", () => {
     expect(mocks.publish).not.toHaveBeenCalled();
   });
 
-  it("conserva la revision si el articulo no se publica", async () => {
-    mocks.generate.mockResolvedValue({ status: "review", pageId: "page-id" });
-    mocks.publish.mockResolvedValue({ published: 0 });
-    await expect(createPublication()).rejects.toThrow(
-      "/admin/page-id?creation=review",
-    );
+  it("informa de fallo de generacion sin solicitar aprobacion", async () => {
+    mocks.generate.mockResolvedValue({ status: "retry-or-failed", retry: false });
+    await expect(createPublication()).rejects.toThrow("creation=failed&step=generation");
+    expect(mocks.publish).not.toHaveBeenCalled();
+  });
+
+  it("publica una pagina existente con solo su id", async () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    const form = new FormData();
+    form.set("id", id);
+    await expect(publishPage(form)).rejects.toThrow(`/admin/${id}?creation=published`);
+    expect(mocks.publish).toHaveBeenCalledWith(id);
+  });
+
+  it("muestra Publicar ahora para scheduled y review, nunca para published", async () => {
+    mocks.dashboard.mockResolvedValue({ pages: ["scheduled", "review", "published"].map(status => ({ id: status, title: status, status, quality_score: 80 })), jobs: [], metrics: [], usage: [] });
+    const markup = renderToStaticMarkup(await AdminPage({ searchParams: Promise.resolve({}) }));
+    expect(markup.match(/Publicar ahora/g)).toHaveLength(2);
+    expect(markup).not.toContain('name="reviewer"');
   });
 
   it.each([

@@ -1,13 +1,73 @@
 import "server-only";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/admin-auth";
+import { contentSchema, topicSlugSchema, webUrlSchema } from "@/types/content";
 import { adminDatabase } from "@/lib/firebase";
-import { pipelineConfig } from "@/config/pipeline";
-import { canPublishAutomatically } from "@/modules/quality";
 import { logInfo, logWarn } from "@/lib/logger";
 
+type PublicPage = { slug: string; topic_slug: string };
+
+/** Invalida todas las vistas que dependen del catalogo publicado. */
+export function refreshPublicPages(pages: PublicPage[]): void {
+  for (const page of pages) {
+    revalidatePath(`/${page.slug}`);
+    revalidatePath(`/tema/${page.topic_slug}`);
+  }
+  if (pages.length) {
+    revalidatePath("/", "layout");
+    revalidatePath("/sitemap.xml");
+    revalidatePath("/feed.xml");
+    revalidatePath("/llms.txt");
+  }
+}
+
+const publishablePageSchema = z.object({
+  slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  topic_slug: topicSlugSchema,
+  content: contentSchema,
+  page_sources: z.array(z.object({ title: z.string(), url: webUrlSchema, accessed_at: z.string() })),
+  published_at: z.string().nullable(),
+});
+
+/** Publicacion explicita del administrador; no depende del cron, la fecha ni el revisor. */
+export async function publishPageNow(pageId: string): Promise<{ status: "published" | "unavailable" | "invalid"; published: number }> {
+  await requireAdmin();
+  const id = z.uuid().parse(pageId);
+  const database = adminDatabase();
+  const result = await database.runTransaction(async (transaction) => {
+    const reference = database.collection("pages").doc(id);
+    const document = await transaction.get(reference);
+    const status = document.get("status");
+    if (!document.exists || !["scheduled", "review", "published"].includes(status))
+      return { status: "unavailable" as const, page: null, published: 0 };
+    const parsed = publishablePageSchema.safeParse(document.data());
+    if (!parsed.success)
+      return { status: "invalid" as const, page: null, published: 0 };
+    const page = parsed.data;
+    const urls = new Set(page.page_sources.map((source) => source.url));
+    if (page.content.sections.some((section) => section.sourceUrls.some((url) => !urls.has(url))))
+      return { status: "invalid" as const, page: null, published: 0 };
+    const now = new Date().toISOString();
+    const publicPage = { slug: page.slug, topic_slug: page.topic_slug };
+    if (status === "published" && page.published_at && page.published_at <= now)
+      return { status: "published" as const, page: publicPage, published: 0 };
+    transaction.update(reference, {
+      status: "published",
+      published_at: page.published_at && page.published_at <= now ? page.published_at : now,
+      updated_at: now,
+      scheduled_at: null,
+      auto_publish: false,
+    });
+    return { status: "published" as const, page: publicPage, published: 1 };
+  });
+  if (result.page) refreshPublicPages([result.page]);
+  logInfo("publishing", "Publicacion inmediata", { pageId: id, status: result.status, published: result.published });
+  return { status: result.status, published: result.published };
+}
+
 /**
- * Publica contenido apto y renueva sus rutas publicas.
+ * Recupera programaciones antiguas vencidas; las nuevas generaciones ya se publican directamente.
  * @param pageId Articulo manual opcional, independiente del limite diario automatico.
  * @returns Numero de articulos publicados, como maximo uno.
  */
@@ -43,61 +103,25 @@ export async function publishDuePages(pageId?: string) {
             .limit(5),
         );
     const published: { slug: string; topic_slug: string }[] = [];
-    const sentToReview: { slug: string; reason: string }[] = [];
     for (const document of scheduled.docs) {
       if (published.length) break;
-      const page = z
-        .object({
-          slug: z.string(),
-          topic_slug: z.string(),
-          quality_score: z.number(),
-          quality_checks: z.array(
-            z.object({
-              check: z.string(),
-              passed: z.boolean(),
-              details: z.string(),
-            }),
-          ),
-          last_reviewed_at: z.string().nullable(),
-          auto_publish: z.boolean(),
-          content: z.object({ sensitive: z.boolean() }),
-          published_at: z.string().nullable(),
-        })
-        .parse(document.data());
-      const structural =
-        ["schema", "structure", "sources", "duplicate"].every((name) =>
-          page.quality_checks.some(
-            (check) => check.check === name && check.passed,
-          ),
-        ) &&
-        page.quality_checks.some((check) => check.check === "sensitive") &&
-        !page.quality_checks.some(
-          (check) => !check.passed && check.check !== "sensitive",
-        );
-      const automatic =
-        pipelineConfig.automaticPublishing &&
-        page.auto_publish &&
-        !page.content.sensitive &&
-        canPublishAutomatically(page.quality_checks, page.quality_score);
-      if (!automatic && !(page.last_reviewed_at && structural)) {
-        sentToReview.push({
-          slug: page.slug,
-          reason: page.last_reviewed_at
-            ? "fallan controles estructurales"
-            : "no cumple la publicacion automatica y no tiene revision humana",
-        });
-        transaction.update(document.ref, {
-          status: "review",
-          auto_publish: false,
-          scheduled_at: null,
-          updated_at: now,
-        });
+      const parsed = publishablePageSchema.safeParse(document.data());
+      if (!parsed.success) {
+        logWarn("publishing", "Articulo programado antiguo invalido; no se publica", { pageId: document.id });
+        continue;
+      }
+      const page = parsed.data;
+      const urls = new Set(page.page_sources.map((source) => source.url));
+      if (page.content.sections.some((section) => section.sourceUrls.some((url) => !urls.has(url)))) {
+        logWarn("publishing", "Articulo programado antiguo con citas invalidas; no se publica", { pageId: document.id });
         continue;
       }
       transaction.update(document.ref, {
         status: "published",
-        published_at: page.published_at ?? now,
+        published_at: page.published_at && page.published_at <= now ? page.published_at : now,
         updated_at: now,
+        scheduled_at: null,
+        auto_publish: false,
       });
       published.push({ slug: page.slug, topic_slug: page.topic_slug });
     }
@@ -107,23 +131,12 @@ export async function publishDuePages(pageId?: string) {
         slug: published[0].slug,
         published_at: now,
       });
-    if (sentToReview.length)
-      logWarn("publishing", "Articulos devueltos a revision", { sentToReview });
     return published;
   });
   logInfo("publishing", "Publicacion ejecutada", {
     manualPageId: pageId,
     published: pages.map((page) => page.slug),
   });
-  for (const page of pages) {
-    revalidatePath(`/${page.slug}`);
-    revalidatePath(`/tema/${page.topic_slug}`);
-  }
-  if (pages.length) {
-    revalidatePath("/", "layout");
-    revalidatePath("/sitemap.xml");
-    revalidatePath("/feed.xml");
-    revalidatePath("/llms.txt");
-  }
+  refreshPublicPages(pages);
   return { published: pages.length };
 }

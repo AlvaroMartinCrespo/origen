@@ -4,7 +4,7 @@ import { enqueueGeneration, runGenerationJob } from "../src/modules/jobs/index";
 import { monitoredOperation } from "../src/lib/monitoring/bots-monitor";
 import { logError } from "../src/lib/logger";
 
-/** Recupera fuentes opcionales, genera un trabajo y programa los articulos aptos para el cron diario. */
+/** Recupera fuentes opcionales, genera un trabajo y publica directamente el articulo valido. */
 async function main() {
   const { values } = parseArgs({
     options: {

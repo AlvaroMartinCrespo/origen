@@ -51,9 +51,8 @@ import {
   updateClaimedJob,
 } from "@/modules/jobs/storage";
 import { evaluateQuality } from "@/modules/quality";
-import { publishDuePages } from "@/modules/publishing/operations";
+import { publishDuePages, publishPageNow } from "@/modules/publishing/operations";
 import {
-  approveReviewedPage,
   archiveReviewedPage,
   getAdminDashboard,
 } from "@/modules/publishing/admin";
@@ -167,61 +166,35 @@ describe.skipIf(!emulator)("Firestore: pipeline y publicacion diaria", () => {
     expect(mocks.generate).not.toHaveBeenCalled();
   }, 20000);
 
-  it("genera, programa y publica exactamente una vez sin revision humana ficticia", async () => {
+  it("genera y publica atomicamente sin revision humana ni segunda tarea", async () => {
     await enqueueGeneration(articleFixture().title, "espacio", sourceFixtures);
     const generated = await runGenerationJob();
-    expect(generated).toMatchObject({ status: "scheduled", score: 100 });
+    expect(generated).toMatchObject({ status: "published", score: 100 });
     if (!("pageId" in generated)) throw new Error("Falta el articulo generado");
     const reference = adminDatabase().collection("pages").doc(generated.pageId);
-    const scheduled = (await reference.get()).data()!;
-    expect(scheduled.last_reviewed_at).toBeNull();
-    expect(scheduled.reviewed_by).toBeNull();
-    expect(scheduled.page_sources[0]).not.toHaveProperty("text");
+    const page = (await reference.get()).data()!;
+    expect(page).toMatchObject({ status: "published", scheduled_at: null, auto_publish: false, last_reviewed_at: null, reviewed_by: null });
+    expect(page.page_sources[0]).not.toHaveProperty("text");
     expect((await reference.collection("revisions").get()).size).toBe(1);
-    expect(await getPublishedPage(scheduled.slug)).toBeNull();
-    const results = await Promise.all([publishDuePages(), publishDuePages()]);
-    expect(results.reduce((total, result) => total + result.published, 0)).toBe(
-      1,
-    );
-    const published = await getPublishedPage(scheduled.slug);
-    expect(published?.id).toBe(generated.pageId);
-    expect(published?.lastReviewedAt).toBeNull();
+    expect((await getPublishedPage(page.slug))?.id).toBe(generated.pageId);
+    expect(await runGenerationJob()).toEqual({ status: "idle" });
     expect(await publishDuePages()).toEqual({ published: 0 });
-    expect((await getPublishedPage(scheduled.slug))?.publishedAt).toBe(
-      published?.publishedAt,
-    );
+    expect((await getPublishedPage(page.slug))?.publishedAt).toBe(page.published_at);
     expect((await getAdminDashboard()).pages).toHaveLength(1);
   }, 20000);
 
-  it.each(["sensitive", "sources", "duplicate"])(
-    "mantiene en revision el contenido que falla %s",
-    async (failure) => {
-      const content = {
-        ...articleFixture(),
-        sensitive: failure === "sensitive",
-      };
-      mocks.generate.mockResolvedValue({
-        content,
-        inputTokens: 10,
-        outputTokens: 20,
+  it.each(["sources", "duplicate"])("rechaza %s sin guardar una pagina en revision", async (failure) => {
+    const content = articleFixture();
+    if (failure === "duplicate") {
+      await adminDatabase().collection("pages").doc(randomUUID()).set({
+        title: content.title, status: "review", created_at: new Date().toISOString(),
       });
-      if (failure === "duplicate") {
-        await adminDatabase().collection("pages").doc(randomUUID()).set({
-          title: content.title,
-          status: "review",
-          created_at: new Date().toISOString(),
-        });
-      }
-      await enqueueGeneration(
-        content.title,
-        "espacio",
-        failure === "sources" ? sourceFixtures.slice(0, 1) : sourceFixtures,
-      );
-      expect(await runGenerationJob()).toMatchObject({ status: "review" });
-      expect(await publishDuePages()).toEqual({ published: 0 });
-      expect((await getPublishedPages()).articles).toEqual([]);
-    },
-  );
+    }
+    await enqueueGeneration(content.title, "espacio", failure === "sources" ? sourceFixtures.slice(0, 1) : sourceFixtures);
+    expect(await runGenerationJob()).toMatchObject({ status: "retry-or-failed" });
+    expect((await getPublishedPages()).articles).toEqual([]);
+    expect((await adminDatabase().collection("pages").get()).size).toBe(failure === "duplicate" ? 1 : 0);
+  });
 
   it("publica una sola entrada diaria aunque haya varias programadas y cron simultaneos", async () => {
     await enqueueGeneration(articleFixture().title, "espacio", sourceFixtures);
@@ -230,10 +203,10 @@ describe.skipIf(!emulator)("Firestore: pipeline y publicacion diaria", () => {
     const page = (
       await adminDatabase().doc(`pages/${result.pageId}`).get()
     ).data()!;
+    const legacy = { ...page, status: "scheduled", scheduled_at: "2020-01-01T00:00:00.000Z", published_at: null };
+    await adminDatabase().doc(`pages/${result.pageId}`).set(legacy);
     const otherId = randomUUID();
-    await adminDatabase()
-      .doc(`pages/${otherId}`)
-      .set({ ...page, id: otherId, slug: "otra-entrada-diaria" });
+    await adminDatabase().doc(`pages/${otherId}`).set({ ...legacy, id: otherId, slug: "otra-entrada-diaria" });
 
     const publications = await Promise.all([
       publishDuePages(),
@@ -260,17 +233,17 @@ describe.skipIf(!emulator)("Firestore: pipeline y publicacion diaria", () => {
     expect(await publishDuePages()).toEqual({ published: 1 });
   }, 20000);
 
-  it("recomprueba controles al publicar y devuelve a revision los invalidos", async () => {
+  it("no publica una programacion antigua con contenido invalido ni la envia a revision", async () => {
     await enqueueGeneration(articleFixture().title, "espacio", sourceFixtures);
     const result = await runGenerationJob();
     if (!("pageId" in result)) throw new Error("Falta el articulo generado");
     const reference = adminDatabase().collection("pages").doc(result.pageId);
-    await reference.update({ quality_checks: [] });
+    await reference.update({ status: "scheduled", scheduled_at: "2020-01-01T00:00:00.000Z", published_at: null, content: {} });
     expect(await publishDuePages()).toEqual({ published: 0 });
-    expect((await reference.get()).get("status")).toBe("review");
+    expect((await reference.get()).get("status")).toBe("scheduled");
   });
 
-  it("permite revision humana explicita para un tema sensible", async () => {
+  it("publica un tema marcado sensible sin atribuir una revision humana", async () => {
     mocks.generate.mockResolvedValue({
       content: { ...articleFixture(), sensitive: true },
       inputTokens: 10,
@@ -279,16 +252,23 @@ describe.skipIf(!emulator)("Firestore: pipeline y publicacion diaria", () => {
     await enqueueGeneration(articleFixture().title, "espacio", sourceFixtures);
     const result = await runGenerationJob();
     if (!("pageId" in result)) throw new Error("Falta el articulo generado");
-    expect(result.status).toBe("review");
-    expect(await approveReviewedPage(result.pageId, "Editor de pruebas")).toBe(
-      true,
-    );
-    expect(await publishDuePages()).toEqual({ published: 1 });
-    expect(
-      (await adminDatabase().collection("pages").doc(result.pageId).get()).get(
-        "reviewed_by",
-      ),
-    ).toBe("Editor de pruebas");
+    expect(result.status).toBe("published");
+    const document = await adminDatabase().collection("pages").doc(result.pageId).get();
+    expect(document.get("reviewed_by")).toBeNull();
+    expect(document.get("last_reviewed_at")).toBeNull();
+    expect(await publishPageNow(result.pageId)).toEqual({ status: "published", published: 0 });
+    expect(await getPublishedPage(document.get("slug"))).not.toBeNull();
+  });
+
+  it("publica un scheduled futuro sin consumir la reserva diaria", async () => {
+    await enqueueGeneration(articleFixture().title, "espacio", sourceFixtures);
+    const result = await runGenerationJob();
+    if (!("pageId" in result)) throw new Error("Falta el articulo generado");
+    const reference = adminDatabase().doc(`pages/${result.pageId}`);
+    await reference.update({ status: "scheduled", published_at: null, scheduled_at: "2099-01-01T00:00:00.000Z" });
+    expect(await publishPageNow(result.pageId)).toEqual({ status: "published", published: 1 });
+    expect((await reference.get()).get("scheduled_at")).toBeNull();
+    expect((await adminDatabase().doc("site_settings/daily_publication").get()).exists).toBe(false);
   });
 
   it("excluye borradores y fechas futuras; archivar retira catalogo, relacionados y sitemap", async () => {
@@ -454,12 +434,39 @@ describe.skipIf(!emulator)("Firestore: pipeline y publicacion diaria", () => {
   it("publica un analisis de texto sin inventar fuentes", async () => {
     mocks.generate.mockResolvedValue({ content: { ...articleFixture(), sections: articleFixture().sections.map(section => ({ ...section, sourceUrls: [] })) }, inputTokens: 10, outputTokens: 20 });
     expect(await discoverTopics()).toMatchObject({ queued: 1, status: "gemini-text-queued" });
-    expect(await runGenerationJob()).toMatchObject({ status: "scheduled" });
+    expect(await runGenerationJob()).toMatchObject({ status: "published" });
     expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ autonomous: true, intent: "analizar", sources: [] }));
-    expect(await publishDuePages()).toEqual({ published: 1 });
+    expect(await publishDuePages()).toEqual({ published: 0 });
     const pages = await getPublishedPages();
     expect(pages.articles).toHaveLength(1);
     expect(pages.articles[0].sources).toEqual([]);
+  });
+
+  it("recupera un trabajo automatico antiguo con publishImmediately=false y lo publica directamente", async () => {
+    mocks.generate.mockResolvedValue({ content: { ...articleFixture(), sensitive: true, sections: articleFixture().sections.map(section => ({ ...section, sourceUrls: [] })) }, inputTokens: 10, outputTokens: 20 });
+    await discoverTopics();
+    const jobs = await adminDatabase().collection("generation_jobs").get();
+    await jobs.docs[0].ref.update({ "payload.publishImmediately": false });
+    expect(await runGenerationJob()).toMatchObject({ status: "published" });
+    expect((await getPublishedPages()).articles).toHaveLength(1);
+    expect(await publishDuePages()).toEqual({ published: 0 });
+  });
+
+  it("conserva la publicacion inmediata en la cola y publica sin segunda accion", async () => {
+    mocks.generate.mockResolvedValue({ content: { ...articleFixture(), sensitive: true, sections: articleFixture().sections.map(section => ({ ...section, sourceUrls: [] })) }, inputTokens: 10, outputTokens: 20 });
+    expect(await discoverTopics(true)).toMatchObject({ queued: 1 });
+    const jobs = await adminDatabase().collection("generation_jobs").get();
+    expect(jobs.docs[0].get("payload.publishImmediately")).toBe(true);
+    // Sin id explicito: simula un worker que recupera un trabajo manual aplazado.
+    const result = await runGenerationJob();
+    expect(result.status).toBe("published");
+    if (!("pageId" in result)) throw new Error("Falta el articulo generado");
+    const document = await adminDatabase().doc(`pages/${result.pageId}`).get();
+    expect(document.get("status")).toBe("published");
+    expect(document.get("scheduled_at")).toBeNull();
+    expect(document.get("reviewed_by")).toBeNull();
+    expect(await getPublishedPage(document.get("slug"))).not.toBeNull();
+    expect((await adminDatabase().doc("site_settings/daily_publication").get()).exists).toBe(false);
   });
 
   it("persiste metricas y cursor de Search Console de forma idempotente", async () => {

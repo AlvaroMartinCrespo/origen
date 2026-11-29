@@ -23,7 +23,7 @@ Para un brief generico de futuro, elige un avance concreto y relevante dentro de
 No inventes fechas, citas, estadisticas, enlaces ni revisiones humanas. Parafrasea sin copiar parrafos.
 Ofrece una respuesta directa al inicio, al menos tres secciones con encabezados específicos, variados y naturales y al menos 350 palabras utiles.
 Incluye en sourceUrls solo URLs del brief cuyo contenido sostenga las afirmaciones. Si no hay evidencias para una seccion, usa sourceUrls=[]; no inventes referencias ni enlaces de Google. No presentes el titular por si solo como un hecho demostrado.
-Marca sensitive=true ante temas de salud, finanzas, legal o politica, o si tienes dudas.
+Marca sensitive=true ante temas de salud, finanzas, legal o politica, o si tienes dudas. Dado que no hay revision humana previa, evita consejos medicos, financieros o legales personalizados, acusaciones no verificadas y afirmaciones de actualidad sin evidencias. Prefiere explicaciones generales y explicita incertidumbres.
 No fuerces FAQ si no aportan informacion; no incluyas enlaces internos ni temas ajenos al brief.
 Escribe un metaTitle unico y una metaDescription unica de 140 a 160 caracteres, con el tema principal de forma natural, sin promesas ni keywords forzadas.
 Devuelve JSON que respete exactamente el esquema. Si el material es insuficiente, explica sus limites sin inventar.`;

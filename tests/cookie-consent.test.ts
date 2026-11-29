@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CookieConsent } from "@/components/cookie-consent";
+import { CookieConsent, CookieConsentNotice } from "@/components/cookie-consent";
 import {
   cookieConsentMaxAge,
   cookieConsentStorageKey,
@@ -71,16 +71,23 @@ describe("preferencias de cookies", () => {
     expect(saveCookieConsent("necessary")).toBe(false);
   });
 
-  it("renderiza un dialogo accesible sin abrirlo en el servidor", () => {
+  it("no muestra un aviso incompleto en SSR antes de leer las preferencias", () => {
     const markup = renderToStaticMarkup(createElement(CookieConsent));
+    expect(markup).toContain("Cookies");
+    expect(markup).not.toContain('role="dialog"');
+    expect(markup).not.toContain("Solo necesarias");
+    expect(storage.getItem).not.toHaveBeenCalled();
+  });
+
+  it("monta juntos el titulo, texto y ambos botones del aviso", () => {
+    const markup = renderToStaticMarkup(createElement(CookieConsentNotice, { choose: vi.fn() }));
+    expect(markup).toContain('role="dialog"');
     expect(markup).toContain('aria-labelledby="cookie-title"');
     expect(markup).toContain('aria-describedby="cookie-description"');
     expect(markup).toContain("Solo necesarias");
     expect(markup).toContain("Aceptar");
     expect(markup).toContain("Elige tus preferencias de cookies.");
-    expect(markup).not.toContain("<details");
-    expect(markup).not.toContain("Que guardamos");
-    expect(markup).not.toContain('open=""');
+    expect(markup).not.toContain("<dialog");
     expect(storage.setItem).not.toHaveBeenCalled();
   });
 });

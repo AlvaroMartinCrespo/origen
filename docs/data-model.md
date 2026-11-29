@@ -24,13 +24,13 @@ Los temas y limites permanecen en `pipelineConfig`, no en una coleccion sembrada
 
 - Trabajos: `pending`, `running`, `completed` o `failed`. La reclamacion caduca a los diez minutos y un token impide que un worker anterior complete la ejecucion recuperada.
 - Paginas: `draft`, `review`, `scheduled`, `published` o `archived`.
-- La generacion guarda como `scheduled` solo contenido no sensible con controles completos y puntuacion suficiente; lo demas queda en `review`.
-- La programacion automatica establece `auto_publish=true`, pero nunca inventa `reviewed_by` ni `last_reviewed_at`.
-- La aprobacion humana deja identidad y fecha reales, y no permite omitir controles estructurales. La sensibilidad es el unico control que puede requerir esa aprobacion explicita.
+- Todas las generaciones validas guardan directamente como `published`, con `published_at` real, `scheduled_at=null` y `auto_publish=false`.
+- Los estados `review` y `scheduled` permanecen para documentos historicos; no se crean nuevas entradas en estos estados.
+- No se inventan `reviewed_by` ni `last_reviewed_at`. Los controles editoriales se conservan como avisos, y las comprobaciones tecnicas de contenido, referencias y duplicados siguen activas.
 
 ## Consistencia y acceso
 
-Las operaciones de encolado, reclamacion, reserva de cuota, finalizacion, aprobacion y publicacion usan transacciones. La finalizacion guarda pagina, fuentes, controles, revision, slug y estado del trabajo atomicamente. La publicacion vuelve a comprobar elegibilidad y conserva la primera fecha publica.
+Las operaciones de encolado, reclamacion, reserva de cuota, finalizacion y publicacion usan transacciones. La finalizacion guarda pagina, fuentes, controles, revision, slug y estado del trabajo atomicamente. La publicacion de entradas antiguas valida el contrato y las citas y conserva la primera fecha publica.
 
 Firebase Admin se ejecuta exclusivamente en servidor y omite las reglas de cliente. Por ello, las consultas publicas exigen `status=published` y `published_at` no futura; las reglas deniegan todo acceso directo al cliente. El panel exige autenticacion antes de consultar documentos privados.
 

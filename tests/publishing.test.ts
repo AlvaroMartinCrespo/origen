@@ -31,9 +31,9 @@ vi.mock("@/lib/monitoring/bots-monitor", () => ({
   ) => operation(),
 }));
 
-import { approveReviewedPage } from "@/modules/publishing/admin";
-import { publishDuePages } from "@/modules/publishing/operations";
+import { publishDuePages, publishPageNow } from "@/modules/publishing/operations";
 import { claimGenerationJob } from "@/modules/jobs/storage";
+import { articleFixture, sourceFixtures } from "./fixtures";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -50,38 +50,20 @@ beforeEach(() => {
 });
 
 describe("publicacion manual aislada", () => {
-  it("mantiene en revision el contenido sensible aunque se solicite publicacion manual", async () => {
+  it("recupera una programacion antigua sin exigir revisor ni puntuacion editorial", async () => {
     mocks.get.mockResolvedValueOnce({
       exists: true,
       ref: { id: "manual-page" },
-      get: (field: string) =>
-        field === "status" ? "scheduled" : "2020-01-01T00:00:00.000Z",
+      get: (field: string) => field === "status" ? "scheduled" : "2020-01-01T00:00:00.000Z",
       data: () => ({
-        slug: "manual-page",
-        topic_slug: "ciencia",
-        quality_score: 100,
-        quality_checks: [
-          "schema",
-          "structure",
-          "sources",
-          "duplicate",
-          "sensitive",
-        ].map((check) => ({
-          check,
-          passed: check !== "sensitive",
-          details: "Control editorial",
-        })),
-        last_reviewed_at: null,
-        auto_publish: true,
-        content: { sensitive: true },
-        published_at: null,
+        slug: "manual-page", topic_slug: "ciencia", quality_score: 80,
+        content: { ...articleFixture(), sensitive: true },
+        page_sources: sourceFixtures.map(source => ({ title: source.title, url: source.url, accessed_at: source.accessedAt })),
+        last_reviewed_at: null, auto_publish: false, published_at: null,
       }),
     });
-    expect(await publishDuePages("manual-page")).toEqual({ published: 0 });
-    expect(mocks.update).toHaveBeenCalledWith(
-      { id: "manual-page" },
-      expect.objectContaining({ status: "review", auto_publish: false }),
-    );
+    expect(await publishDuePages("manual-page")).toEqual({ published: 1 });
+    expect(mocks.update).toHaveBeenCalledWith({ id: "manual-page" }, expect.objectContaining({ status: "published", scheduled_at: null, auto_publish: false }));
     expect(mocks.set).not.toHaveBeenCalled();
   });
 
@@ -112,7 +94,8 @@ describe("publicacion manual aislada", () => {
         ].map((check) => ({ check, passed: true, details: "OK" })),
         last_reviewed_at: null,
         auto_publish: true,
-        content: { sensitive: false },
+        content: articleFixture(),
+        page_sources: sourceFixtures.map(source => ({ title: source.title, url: source.url, accessed_at: source.accessedAt })),
         published_at: null,
       }),
     });
@@ -195,30 +178,55 @@ describe("reclamacion manual aislada", () => {
   });
 });
 
-describe("aprobacion privada", () => {
+describe("publicacion inmediata privada", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  function pageDocument(status: string, publishedAt: string | null = null) {
+    return {
+      exists: true,
+      get: (field: string) => field === "status" ? status : null,
+      data: () => ({
+        slug: "manual-page", topic_slug: "ciencia",
+        content: { ...articleFixture(), sensitive: true },
+        page_sources: sourceFixtures.map(source => ({ title: source.title, url: source.url, accessed_at: source.accessedAt })),
+        published_at: publishedAt, scheduled_at: "2099-01-01T00:00:00.000Z",
+        quality_score: 80, last_reviewed_at: null, reviewed_by: null,
+      }),
+    };
+  }
   it("no escribe si la sesion no esta autorizada", async () => {
     mocks.authorize.mockRejectedValue(new Error("No autorizado"));
-    await expect(approveReviewedPage("123", "Editor")).rejects.toThrow(
-      "No autorizado",
-    );
+    await expect(publishPageNow(id)).rejects.toThrow("No autorizado");
     expect(mocks.get).not.toHaveBeenCalled();
   });
-  it("valida identificador y revisor antes de llamar a SQL", async () => {
-    await expect(approveReviewedPage("123", "Editor")).rejects.toThrow();
+  it("valida identificador antes de llamar a Firestore", async () => {
+    await expect(publishPageNow("123")).rejects.toThrow();
     expect(mocks.get).not.toHaveBeenCalled();
   });
-  it("programa atomicamente una revision humana y rechaza estados distintos", async () => {
-    const id = "00000000-0000-4000-8000-000000000001";
-    expect(await approveReviewedPage(id, "Editor")).toBe(true);
-    expect(mocks.update).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        status: "scheduled",
-        reviewed_by: "Editor",
-        auto_publish: false,
-      }),
-    );
-    mocks.get.mockResolvedValueOnce({ exists: true, get: () => "published" });
-    expect(await approveReviewedPage(id, "Editor")).toBe(false);
+  it.each(["scheduled", "review"])("publica %s incluso si la fecha es futura y sin revisor", async (status) => {
+    mocks.get.mockResolvedValueOnce(pageDocument(status));
+    expect(await publishPageNow(id)).toEqual({ status: "published", published: 1 });
+    expect(mocks.update).toHaveBeenCalledWith({ id }, expect.objectContaining({ status: "published", scheduled_at: null, auto_publish: false, published_at: expect.any(String) }));
+    expect(mocks.update.mock.calls[0][1]).not.toHaveProperty("reviewed_by");
+    expect(mocks.update.mock.calls[0][1]).not.toHaveProperty("last_reviewed_at");
+    expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.revalidate).toHaveBeenCalledWith("/manual-page");
+  });
+  it("es idempotente si ya se publico", async () => {
+    mocks.get.mockResolvedValueOnce(pageDocument("published", "2026-01-01T00:00:00Z"));
+    expect(await publishPageNow(id)).toEqual({ status: "published", published: 0 });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+  it("no recupera articulos archivados", async () => {
+    mocks.get.mockResolvedValueOnce(pageDocument("archived"));
+    expect(await publishPageNow(id)).toEqual({ status: "unavailable", published: 0 });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+  it("rechaza contenido incompleto o citas sin fuente", async () => {
+    const doc = pageDocument("review");
+    mocks.get.mockResolvedValueOnce({ ...doc, data: () => ({ ...doc.data(), page_sources: [] }) });
+    expect(await publishPageNow(id)).toEqual({ status: "invalid", published: 0 });
+    mocks.get.mockResolvedValueOnce({ ...doc, data: () => ({ ...doc.data(), content: {} }) });
+    expect(await publishPageNow(id)).toEqual({ status: "invalid", published: 0 });
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 });

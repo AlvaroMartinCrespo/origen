@@ -8,7 +8,7 @@ Aceptada. Sustituye la persistencia de ADR 0001; su despliegue en servicios real
 
 Todo el catalogo, cola, candidatos y metricas utilizan Cloud Firestore con Firebase Admin, exclusivamente desde servidor. Se retiran el cliente Supabase y las variables de conexion antiguas. Los archivos SQL y el plan original permanecen como historico, no se ejecutan ni migran datos remotos automaticamente.
 
-Los articulos aptos se guardan como `scheduled` y el cron diario los publica sin aprobacion manual. Se conservan las barreras de fuentes, estructura, duplicados, sensibilidad y puntuacion. Los temas sensibles requieren revision humana y las fechas de revision no se inventan.
+Decision historica (sustituida por la publicacion directa descrita en `docs/pipeline.md`): los articulos aptos se guardan como `scheduled` y el cron diario los publica sin aprobacion manual. Se conservan las barreras de fuentes, estructura, duplicados, sensibilidad y puntuacion. Los temas sensibles requieren revision humana y las fechas de revision no se inventan.
 
 ## Consecuencias
 

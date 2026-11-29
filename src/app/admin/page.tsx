@@ -6,7 +6,7 @@ import { getAdminDashboard } from "@/modules/publishing";
 import { pageMetadata } from "@/modules/seo";
 import { CreatePublicationButton } from "@/components/create-publication-button";
 import { CreationResultLogger } from "@/components/creation-result-logger";
-import { createPublication, login, logout } from "./actions";
+import { createPublication, login, logout, publishPage } from "./actions";
 
 /** Presupuesto del segmento para completar una generacion manual en Vercel. */
 export const maxDuration = 120;
@@ -149,6 +149,7 @@ export default async function AdminPage({
               <th>Titulo</th>
               <th>Estado</th>
               <th>Calidad</th>
+              <th>Acciones</th>
             </tr>
           </thead>
           <tbody>
@@ -159,6 +160,14 @@ export default async function AdminPage({
                 </td>
                 <td>{page.status}</td>
                 <td>{page.quality_score}/100</td>
+                <td>
+                  {(page.status === "scheduled" || page.status === "review") && (
+                    <form action={publishPage}>
+                      <input type="hidden" name="id" value={page.id} />
+                      <button className="secondary-button" type="submit">Publicar ahora</button>
+                    </form>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

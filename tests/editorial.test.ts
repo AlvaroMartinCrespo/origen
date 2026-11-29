@@ -96,7 +96,7 @@ beforeEach(() => {
     inputTokens: 10,
     outputTokens: 20,
   });
-  mocks.complete.mockResolvedValue({ status: "scheduled", pageId: "page" });
+  mocks.complete.mockResolvedValue({ status: "published", pageId: "page" });
   mocks.publicPages.mockResolvedValue({ articles: [], hasMore: false });
 });
 
@@ -152,7 +152,7 @@ describe("descubrimiento autonomo compartido", () => {
     expect(mocks.candidates).not.toHaveBeenCalled();
     expect(mocks.retrieve).not.toHaveBeenCalled();
     expect(mocks.enqueue).toHaveBeenCalledWith(
-      expect.any(String), "actualidad", [], undefined,
+      expect.any(String), "actualidad", [], undefined, true,
     );
   });
 });
@@ -231,7 +231,7 @@ describe("seleccion editorial de Gemini", () => {
       inputTokens: 0,
       outputTokens: 0,
     });
-    await expect(runGenerationJob()).resolves.toMatchObject({ status: "scheduled" });
+    await expect(runGenerationJob()).resolves.toMatchObject({ status: "published" });
     expect(mocks.complete).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ sources: [], quality: expect.objectContaining({ eligible: true }) }));
   });
 

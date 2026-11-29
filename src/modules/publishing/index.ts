@@ -5,11 +5,10 @@ import { hasDatabase, adminDatabase, documentKey } from "@/lib/firebase";
 import { pipelineConfig } from "@/config/pipeline";
 import { contentSchema, type Article } from "@/types/content";
 
-export { publishDuePages } from "./operations";
+export { publishDuePages, publishPageNow } from "./operations";
 export {
   getAdminDashboard,
   getReviewPage,
-  approveReviewedPage,
   archiveReviewedPage,
 } from "./admin";
 

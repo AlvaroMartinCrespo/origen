@@ -4,11 +4,8 @@ import { z } from "zod";
 import { adminDatabase, documentKey } from "@/lib/firebase";
 import { pipelineConfig } from "@/config/pipeline";
 import { env } from "@/lib/env";
-import {
-  canPublishAutomatically,
-  type evaluateQuality,
-} from "@/modules/quality";
-import type { ArticleContent, SourceMaterial } from "@/types/content";
+import type { evaluateQuality } from "@/modules/quality";
+import { contentSchema, type ArticleContent, type SourceMaterial } from "@/types/content";
 
 /** Contrato de un trabajo reclamado; el token cerca cada escritura posterior. */
 const claimedJobSchema = z.object({
@@ -32,13 +29,13 @@ export interface GenerationCompletion {
   content: ArticleContent;
   /** Evidencias recuperadas; el texto original no se publica. */
   sources: SourceMaterial[];
-  /** Controles auditables previos a cualquier programacion automatica. */
+  /** Controles editoriales auditables, sin aprobacion humana. */
   quality: ReturnType<typeof evaluateQuality>;
 }
 
 /** Resultado de una generacion persistida correctamente. */
 export interface CompletedGeneration {
-  status: "scheduled" | "review";
+  status: "published";
   pageId: string;
   score: number;
 }
@@ -212,7 +209,7 @@ export async function updateClaimedJob(
   });
 }
 
-/** Guarda articulo, revision, slug y finalizacion; programa solo contenido apto sin atribuir revision humana. */
+/** Guarda articulo, revision, slug y finalizacion; todas las solicitudes se publican atomicamente. */
 export async function completeGeneration(
   job: ClaimedJob,
   input: GenerationCompletion,
@@ -232,12 +229,10 @@ export async function completeGeneration(
     )
       throw new Error("Reclamacion caducada");
     if (slug.exists) throw new Error("Slug ya existente");
-    const status =
-      pipelineConfig.automaticPublishing &&
-      !input.content.sensitive &&
-      canPublishAutomatically(input.quality.checks, input.quality.score)
-        ? "scheduled"
-        : "review";
+    const urls = new Set(input.sources.map((source) => source.url));
+    if (!contentSchema.safeParse(input.content).success || input.content.sections.some((section) => section.sourceUrls.some((url) => !urls.has(url))))
+      throw new Error("Contenido o referencias no validos para publicar");
+    const status = "published" as const;
     const now = new Date().toISOString();
     const pageRef = database.collection("pages").doc(pageId);
     transaction.create(pageRef, {
@@ -256,9 +251,9 @@ export async function completeGeneration(
       })),
       created_at: now,
       updated_at: now,
-      published_at: null,
-      scheduled_at: status === "scheduled" ? now : null,
-      auto_publish: status === "scheduled",
+      published_at: now,
+      scheduled_at: null,
+      auto_publish: false,
       last_reviewed_at: null,
       reviewed_by: null,
     });

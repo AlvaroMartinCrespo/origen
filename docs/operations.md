@@ -24,9 +24,9 @@ La tarea editorial tiene `maxDuration=120`; verificar que el plan permite esa du
 
 ## Publicación automática y revisión
 
-La generación programa automáticamente los artículos que superan los controles. Las fuentes son opcionales y su ausencia no bloquea la publicación; las referencias incluidas sí deben ser reales y recuperadas. El cron publica como máximo una entrada por día UTC sin aprobación manual. `pipelineConfig.automaticPublishing=false` desactiva esta vía. Gemini, Firestore, cuota y contenido válido siguen siendo necesarios.
+La generación manual y automática guarda y publica directamente el artículo válido en una transacción. No requiere aprobación ni revisor. Las fuentes son opcionales; las citas incluidas deben corresponder a material aportado. Los controles de sensibilidad y puntuación se registran como avisos, sin bloquear por revisión humana. Se rechazan respuestas inválidas, citas no respaldadas y duplicados detectados. Gemini, Firestore y cuota disponible siguen siendo necesarios.
 
-Para temas sensibles, entrar en `/admin`, contrastar texto y fuentes y aprobar indicando revisor. Los controles estructurales fallidos no se pueden omitir. No modificar manualmente estados ni controles para eludir esta protección. Los artículos automáticos nunca se marcan como revisados por una persona.
+El cron diario reserva una nueva solicitud por día y procesa un trabajo elegible. Puede recuperar adicionalmente una programación antigua vencida válida por día. El botón Publicar ahora permanece en el listado y detalle de `scheduled` y `review` antiguos; ignora la fecha y no requiere aprobación. Los artículos antiguos en `review` no se publican en bloque.
 
 Los cron se activan al desplegar en producción en Vercel con `CRON_SECRET`; no corren desde `npm run dev`. Para una ejecución extraordinaria, llamar al endpoint autenticado desde una herramienta segura, sin versionar secretos.
 
@@ -51,7 +51,7 @@ Esto no borra el consumo ya reservado. No reenviar el mismo tema creando slugs a
 
 `ADMIN_SECRET` es una credencial compartida de arranque, no una solución de cuentas multiusuario. Exigir un secreto aleatorio largo y HTTPS. La cookie es httpOnly, SameSite Strict, firmada y caduca en ocho horas. Rotar la clave invalida todas las sesiones. Las acciones se autentican en servidor y Next comprueba su origen.
 
-El panel presenta las últimas 100 páginas y 30 trabajos. Los totales de tokens y métricas se limitan a 1.000 filas por ventana: son información operativa de arranque, no un sistema de facturación. No hay editor de contenido todavía; los controles fallidos requieren un flujo de corrección controlado antes de aprobación. No modificar solo el resultado de un control para forzarlo a pasar.
+El panel presenta las últimas 100 páginas y 30 trabajos. Los totales de tokens y métricas se limitan a 1.000 filas por ventana: son información operativa de arranque, no un sistema de facturación. No hay editor de contenido todavía; los controles siguen visibles y el contenido o las referencias inválidas no se publican.
 
 ## Search Console
 

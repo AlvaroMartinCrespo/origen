@@ -55,11 +55,12 @@ export default function AboutPage() {
       <section>
         <h2>Revision y temas sensibles</h2>
         <p>
-          Los articulos que superan los controles de calidad se programan para
-          publicacion automatica diaria. Los temas de salud, finanzas, derecho y
-          politica requieren revision humana. Cada articulo indica si tiene una
-          revision registrada y muestra sus fechas reales de publicacion y
-          actualizacion.
+          Los artículos se generan y publican automáticamente, sin revisión
+          humana previa. Los controles técnicos descartan contenido inválido,
+          citas sin respaldo y duplicados detectados. Los temas sensibles se
+          señalan como avisos editoriales; no sustituyen el asesoramiento
+          profesional. Cada artículo muestra sus fechas reales y si existe una
+          revisión humana registrada.
         </p>
       </section>
       <section>

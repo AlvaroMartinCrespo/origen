@@ -6,7 +6,7 @@ import { publishDuePages } from "@/modules/publishing";
 
 export const maxDuration = 120;
 
-/** Ejecuta la seleccion, generacion y publicacion en orden bajo una sola tarea diaria autenticada. */
+/** Ejecuta la seleccion, generacion con publicacion directa y recuperacion historica bajo una sola tarea diaria autenticada. */
 export async function GET(request: Request) {
   return cronResponse(
     request,
@@ -23,11 +23,12 @@ export async function GET(request: Request) {
         "publish_articles",
         publishDuePages,
       );
+      const published = publication.published + Number(generation.status === "published");
       return {
         discovered: discovery.discovered,
         queued: discovery.queued,
-        published: publication.published,
-        status: publication.published ? "published" : generation.status,
+        published,
+        status: published ? "published" : generation.status,
       };
     },
     "daily_editorial_pipeline",

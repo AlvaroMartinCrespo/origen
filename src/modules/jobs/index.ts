@@ -39,7 +39,7 @@ export async function enqueueGeneration(
   dailyDate?: string,
 ) {
   if (dailyDate) z.iso.date().parse(dailyDate);
-  const payload = jobPayloadSchema.parse({ title, topicSlug, sources });
+  const payload = jobPayloadSchema.parse({ title, topicSlug, sources, publishImmediately: true });
   buildBrief(title, topicSlug, sources, []);
   const database = adminDatabase();
   const reference = database
@@ -156,13 +156,13 @@ export async function runGenerationJob(
     const slug = slugify(output.content.title);
     if (!slug)
       throw new Error("El titulo generado no permite crear una URL valida");
-    if (brief.autonomous && quality.checks.some((check) => check.check === "duplicate" && !check.passed))
+    if (quality.checks.some((check) => check.check === "duplicate" && !check.passed))
       throw new Error("Contenido demasiado similar a otro articulo; elegir un enfoque distinto");
     const failedChecks = quality.checks.filter((check) => !check.passed);
     if (failedChecks.length)
       logWarn(
         scope,
-        "Controles de calidad no superados; el articulo ira a revision",
+        "Controles editoriales no superados; quedan registrados como avisos",
         {
           jobId: job.id,
           score: quality.score,
@@ -171,13 +171,23 @@ export async function runGenerationJob(
           ),
         },
       );
+    const topicSlug = topicSlugSchema.parse(output.topicSlug ?? payload.topicSlug);
     const completed = await completeGeneration(job, {
       slug,
-      topicSlug: topicSlugSchema.parse(output.topicSlug ?? payload.topicSlug),
+      topicSlug,
       content: output.content,
       sources,
       quality,
     });
+    // El articulo ya se ha confirmado; un fallo de cache no debe reintentar Gemini.
+    if (completed.status === "published") {
+      try {
+        const { refreshPublicPages } = await import("@/modules/publishing/operations");
+        refreshPublicPages([{ slug, topic_slug: topicSlug }]);
+      } catch (error) {
+        logError(scope, error, { jobId: job.id, phase: "revalidation" });
+      }
+    }
     logInfo(scope, "Articulo guardado", { jobId: job.id, ...completed });
     return completed;
   } catch (error) {

@@ -16,7 +16,7 @@ export interface QualityCheck {
   details: string;
 }
 
-/** Exige todos los controles conocidos antes de programar o publicar sin revision humana. */
+/** Calcula una calificacion editorial estricta; no es una puerta de aprobacion. */
 export function canPublishAutomatically(
   checks: QualityCheck[],
   score: number,
@@ -96,7 +96,7 @@ export function evaluateQuality(
     {
       check: "sensitive",
       passed: !sensitive,
-      details: "Temas sensibles requieren revision humana",
+      details: "Tema sensible: aviso editorial; no implica revision humana",
     },
   ];
   const score = Math.round(

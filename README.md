@@ -58,7 +58,7 @@ Una única tarea diaria de Vercel, `/api/cron/daily`, arranca a partir de las 04
 
 La firma visible y el SEO identifican a **Alvaro Martin Crespo** como autor. En `src/config/site.ts`, `author.image` admite la ruta local de tu retrato dentro de `public` y `author.social` los perfiles reales `{ name, url }`. Hasta recibir esos datos se muestran iniciales y no se crean enlaces ficticios. El mismo perfil alimenta `Person.sameAs` y la imagen del autor. El comando manual admite omitir `--source` para análisis sin fuentes.
 
-En `/admin`, se pueden revisar y aprobar los temas sensibles indicando quién los ha revisado. Los controles fallidos de estructura, fuentes o duplicidad bloquean la aprobación. Se puede desactivar la programación automática con `pipelineConfig.automaticPublishing=false`. Ver [operaciones](docs/operations.md).
+En `/admin`, Crear publicación genera y publica directamente sin pedir aprobación ni revisor. El cron diario utiliza el mismo flujo de publicación directa. Los artículos antiguos `scheduled` o `review` conservan Publicar ahora. El contenido y las citas deben ser válidos y se comprueban duplicados; los demás controles editoriales quedan como avisos. Ver [operaciones](docs/operations.md).
 
 ## Calidad
 

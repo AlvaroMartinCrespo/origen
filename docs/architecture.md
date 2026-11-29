@@ -3,22 +3,21 @@
 ## Fronteras
 
 ```text
-RSS / fuentes autorizadas
-	-> discovery -> jobs -> generation -> AIProvider
-												 -> quality -> scheduled / review
-Administrador -> aprobacion -> scheduled
-Cron publish -> published -> revalidacion
+Cron diario / boton Crear publicacion
+    -> discovery -> jobs -> generation -> AIProvider
+    -> validacion tecnica y controles editoriales -> published -> revalidacion
+Cron publish / Publicar ahora -> recuperacion de entradas historicas
 Firestore / Admin SDK -> publishing -> Next.js SSR / ISR -> lectores y robots
 Search Console -> analytics -> metrics_daily -> administracion
 ```
 
 - `app/`: renderizado, metadatos de ruta y adaptadores HTTP. Las acciones administrativas autentican antes de invocar operaciones privadas.
-- `modules/discovery`: RSS, selección de documentos relacionados y extracción de texto con Cheerio. Recuperación con lista de dominios permitidos, TLS, límite de bytes y timeout.
+- `modules/discovery`: Reserva solicitudes editoriales sin buscar noticias. Las fuentes explícitas del CLI se recuperan con lista de dominios permitidos, TLS, límite de bytes y timeout.
 - `modules/generation`: brief explícito con intención, preguntas, fuentes recuperadas y títulos existentes.
 - `providers/ai`: interfaz independiente del proveedor. Gemini devuelve JSON validado con Zod.
 - `modules/quality`: estructura, mínimo de palabras, citas recuperadas, duplicidad léxica y sensibilidad.
 - `modules/jobs`: cola persistida, reserva atómica de cuota, reintentos exponenciales y tokens de reclamación. `storage.ts` concentra las transacciones de Firestore.
-- `modules/publishing`: catálogo público paginado, datos de revisión y publicación de lotes aptos o aprobados. Los consumidores importan únicamente su `index.ts`.
+- `modules/publishing`: catálogo público paginado, datos editoriales y recuperación de programaciones antiguas. Los consumidores importan únicamente su `index.ts`.
 - `modules/linking`: selección de lecturas afines a partir de artículos publicados del mismo tema. No se persisten aristas ni se incluyen borradores o fechas futuras.
 - `modules/seo`: canonical, metadatos, JSON-LD y serialización segura.
 - `modules/analytics`: cuenta de servicio OAuth y lotes paginados de Search Console.

@@ -8,9 +8,8 @@ import { env } from "@/lib/env";
 import { createAdminSession, equalSecrets } from "@/lib/admin-session";
 import { requireAdmin } from "@/lib/admin-auth";
 import {
-  approveReviewedPage,
   archiveReviewedPage,
-  publishDuePages,
+  publishPageNow,
 } from "@/modules/publishing";
 import { runGenerationJob } from "@/modules/jobs";
 import { discoverTopics } from "@/modules/discovery";
@@ -59,12 +58,11 @@ export async function createPublication(): Promise<void> {
       if ("pageId" in result) {
         step = "publication";
         logInfo(scope, "Fase 3/3: publicando", { pageId: result.pageId });
-        const publication = await publishDuePages(result.pageId);
         logInfo(scope, "Fase 3/3 completada", {
-          published: publication.published,
+          published: 1,
           elapsed: elapsed(),
         });
-        destination = `/admin/${result.pageId}?creation=${publication.published ? "published" : "review"}`;
+        destination = `/admin/${result.pageId}?creation=published`;
       } else if (result.status === "retry-or-failed") {
         logWarn(
           scope,
@@ -114,20 +112,20 @@ export async function logout(): Promise<void> {
   redirect("/admin");
 }
 
-/** Programa una pagina revisada; la transaccion vuelve a comprobar los controles. */
-export async function approvePage(form: FormData): Promise<void> {
+/** Publica inmediatamente una pagina existente sin solicitar un revisor. */
+export async function publishPage(form: FormData): Promise<void> {
   await requireAdmin();
   const id = z.uuid().parse(form.get("id"));
-  const reviewer = z
-    .string()
-    .trim()
-    .min(3)
-    .max(100)
-    .parse(form.get("reviewer"));
-  if (!(await approveReviewedPage(id, reviewer)))
-    redirect(`/admin/${id}?error=quality`);
+  let published = false;
+  try {
+    const result = await publishPageNow(id);
+    published = result.status === "published";
+  } catch (error) {
+    logError("manual-publication", error, { pageId: id, step: "publication" });
+  }
   revalidatePath("/admin");
-  redirect("/admin");
+  revalidatePath(`/admin/${id}`);
+  redirect(`/admin/${id}?${published ? "creation=published" : "error=publication"}`);
 }
 
 /** Archiva sin borrar historial; invalida tambien la antigua URL publica. */

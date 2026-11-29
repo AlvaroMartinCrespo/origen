@@ -3,28 +3,29 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Check, Archive } from "lucide-react";
 import { getReviewPage } from "@/modules/publishing";
-import { approvePage, archivePage } from "../actions";
+import { publishPage, archivePage } from "../actions";
 
 export const metadata = {
-  title: "Revision editorial",
+  title: "Gestion editorial",
   description:
     "Revision privada de contenido, fuentes y controles de calidad de Origen.",
   alternates: { canonical: null },
   robots: { index: false, follow: false },
 };
 
-/** Vista privada del texto, fuentes y controles antes de la aprobacion humana. */
+/** Vista privada del texto, fuentes y controles y acciones de publicacion. */
 export default async function ReviewPage({
   params,
   searchParams,
 }: {
   /** Identificador privado. */ params: Promise<{ id: string }>;
-  /** Resultado de una aprobacion. */ searchParams: Promise<{ error?: string }>;
+  /** Resultado de una publicacion. */ searchParams: Promise<{ error?: string; creation?: string }>;
 }) {
   const id = z.uuid().safeParse((await params).id);
   if (!id.success) notFound();
   const page = await getReviewPage(id.data);
   if (!page) notFound();
+  const { error, creation } = await searchParams;
   return (
     <article className="article-body">
       <header className="page-heading">
@@ -40,7 +41,7 @@ export default async function ReviewPage({
           {page.quality_checks.map((check) => (
             <li key={check.check}>
               <strong>
-                {check.passed ? "Correcto" : "Revisar"}: {check.check}
+                {check.passed ? "Correcto" : "Aviso"}: {check.check}
               </strong>{" "}
               · {check.details}
             </li>
@@ -83,25 +84,17 @@ export default async function ReviewPage({
           ))}
         </ul>
       </section>
-      {(await searchParams).error && (
-        <p role="alert">
-          No se pudo aprobar. Corrige los controles fallidos antes de programar
-          la publicacion.
-        </p>
+      {error && (
+        <p role="alert">No se pudo publicar. Comprueba que el contenido y sus referencias son válidos.</p>
       )}
-      {page.status === "review" && (
-        <form className="review-form" action={approvePage}>
+      {creation === "published" && page.status === "published" && (
+        <p role="status">Publicación completada. <Link href={`/${page.slug}`}>Ver artículo</Link></p>
+      )}
+      {(page.status === "review" || page.status === "scheduled") && (
+        <form className="review-form" action={publishPage}>
           <input type="hidden" name="id" value={page.id} />
-          <label htmlFor="reviewer">Responsable de la revision</label>
-          <input
-            name="reviewer"
-            id="reviewer"
-            required
-            minLength={3}
-            maxLength={100}
-          />
-          <button className="action-button">
-            <Check size={18} /> Aprobar y programar
+          <button className="action-button" type="submit">
+            <Check size={18} /> Publicar ahora
           </button>
         </form>
       )}
