@@ -114,3 +114,16 @@ Un último error deja el bot en rojo; un éxito posterior lo deja en aviso duran
 24 horas. La ausencia de señales durante el umbral del monitor también lo marca
 como caído. El monitor no sustituye los registros privados ni garantiza que se
 haya ejecutado cada cron individual: los cron comparten la identidad `origen`.
+
+## Creacion manual desde administracion
+
+El formulario «Nueva publicacion» de `/admin` permite indicar un titulo y un tema
+y generar un articulo sin esperar al cron. Requiere una sesion de administrador
+y las mismas credenciales de Firebase e IA que el proceso diario.
+
+La accion genera solo el trabajo solicitado y publica solo el articulo resultante
+si supera los controles editoriales. El contenido no apto queda en revision.
+No lee ni consume las reservas de seleccion y publicacion diaria: la automatizacion
+de Vercel sigue funcionando. Si hay un titulo duplicado no se vuelve a generar.
+Las cuotas de IA siguen siendo compartidas; si se agotan, el trabajo queda pendiente
+para una ejecucion posterior. Los estados y errores del trabajo se consultan en la cola.

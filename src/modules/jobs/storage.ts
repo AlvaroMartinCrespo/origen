@@ -48,30 +48,55 @@ export async function existingTitles(): Promise<string[]> {
     .map((page) => z.string().parse(page.get("title")));
 }
 
-/** Reclama un trabajo pendiente o caducado, agotando reintentos de forma atomica. */
-export async function claimGenerationJob(): Promise<ClaimedJob | null> {
+/**
+ * Reclama atomicamente un trabajo pendiente o caducado con cercado de reintentos.
+ * @param jobId Identificador opcional que limita la reclamacion a una solicitud manual.
+ * @returns Trabajo reclamado o null si no hay uno elegible.
+ */
+export async function claimGenerationJob(
+  jobId?: string,
+): Promise<ClaimedJob | null> {
   const database = adminDatabase();
   return database.runTransaction(async (transaction) => {
     const now = new Date().toISOString();
     const jobs = database.collection("generation_jobs");
-    const pending = await transaction.get(
-      jobs
-        .where("status", "==", "pending")
-        .where("run_after", "<=", now)
-        .orderBy("run_after")
-        .limit(20),
-    );
-    const expired = await transaction.get(
-      jobs
-        .where("status", "==", "running")
-        .where("locked_at", "<=", new Date(Date.now() - 600_000).toISOString())
-        .orderBy("locked_at")
-        .limit(20),
-    );
-    const candidates = [...pending.docs, ...expired.docs].sort((left, right) =>
-      String(left.get("run_after")).localeCompare(
-        String(right.get("run_after")),
-      ),
+    const requested = jobId ? await transaction.get(jobs.doc(jobId)) : null;
+    const pending = jobId
+      ? { docs: [] }
+      : await transaction.get(
+          jobs
+            .where("status", "==", "pending")
+            .where("run_after", "<=", now)
+            .orderBy("run_after")
+            .limit(20),
+        );
+    const expired = jobId
+      ? { docs: [] }
+      : await transaction.get(
+          jobs
+            .where("status", "==", "running")
+            .where(
+              "locked_at",
+              "<=",
+              new Date(Date.now() - 600_000).toISOString(),
+            )
+            .orderBy("locked_at")
+            .limit(20),
+        );
+    const manual =
+      requested?.exists &&
+      ((requested.get("status") === "pending" &&
+        requested.get("run_after") <= now) ||
+        (requested.get("status") === "running" &&
+          requested.get("locked_at") <=
+            new Date(Date.now() - 600_000).toISOString()))
+        ? [requested]
+        : [];
+    const candidates = [...manual, ...pending.docs, ...expired.docs].sort(
+      (left, right) =>
+        String(left.get("run_after")).localeCompare(
+          String(right.get("run_after")),
+        ),
     );
     for (const candidate of candidates) {
       if (candidate.get("attempts") >= pipelineConfig.maxAttempts) {

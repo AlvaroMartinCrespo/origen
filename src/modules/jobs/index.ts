@@ -82,10 +82,14 @@ export async function enqueueGeneration(
   return { queued, slug: slugify(title) };
 }
 
-/** Ejecuta como maximo una generacion con cuota atomica y reintentos cercados. */
-export async function runGenerationJob() {
+/**
+ * Ejecuta una generacion respetando las cuotas y los reintentos compartidos.
+ * @param jobId Identificador opcional del unico trabajo manual que puede ejecutarse.
+ * @returns Estado de generacion e identificador del articulo cuando se ha creado.
+ */
+export async function runGenerationJob(jobId?: string) {
   const database = adminDatabase();
-  const job = await claimGenerationJob();
+  const job = await claimGenerationJob(jobId);
   if (!job) return { status: "idle" };
   try {
     const payload = jobPayloadSchema.parse(job.payload);

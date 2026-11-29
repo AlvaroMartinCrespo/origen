@@ -1,4 +1,6 @@
 import Link from "next/link";
+import Image from "next/image";
+import aurora from "../../public/images/origen-aurora.jpg";
 import { notFound } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { pipelineConfig } from "@/config/pipeline";
@@ -40,6 +42,15 @@ export default async function Home({
   return (
     <>
       <section className="masthead">
+        <Image
+          className="masthead-image"
+          src={aurora}
+          alt=""
+          fill
+          sizes="100vw"
+          loading="eager"
+          fetchPriority="high"
+        />
         <div className="masthead-inner shell">
           <h1>
             Origen<span>.</span>

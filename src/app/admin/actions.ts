@@ -7,7 +7,57 @@ import { z } from "zod";
 import { env } from "@/lib/env";
 import { createAdminSession, equalSecrets } from "@/lib/admin-session";
 import { requireAdmin } from "@/lib/admin-auth";
-import { approveReviewedPage, archiveReviewedPage } from "@/modules/publishing";
+import {
+  approveReviewedPage,
+  archiveReviewedPage,
+  publishDuePages,
+} from "@/modules/publishing";
+import { enqueueGeneration, runGenerationJob } from "@/modules/jobs";
+import { documentKey } from "@/lib/firebase";
+import { pipelineConfig } from "@/config/pipeline";
+
+/**
+ * Genera un articulo autenticado y publica solo ese articulo si supera los controles.
+ * @param form Titulo y tema de la publicacion manual.
+ * @returns Redirige al articulo creado o al panel con un resultado publico.
+ */
+export async function createPublication(form: FormData): Promise<void> {
+  await requireAdmin();
+  const input = z
+    .object({
+      title: z.string().trim().min(12).max(200),
+      topic: z
+        .string()
+        .refine((value) =>
+          pipelineConfig.topics.some((topic) => topic.slug === value),
+        ),
+    })
+    .safeParse({ title: form.get("title"), topic: form.get("topic") });
+  if (!input.success) redirect("/admin?creation=invalid");
+  let destination = "/admin?creation=failed";
+  try {
+    const queued = await enqueueGeneration(
+      input.data.title,
+      input.data.topic,
+      [],
+    );
+    if (!queued.queued) {
+      destination = "/admin?creation=duplicate";
+    } else {
+      const result = await runGenerationJob(documentKey(queued.slug));
+      if ("pageId" in result) {
+        const publication = await publishDuePages(result.pageId);
+        destination = `/admin/${result.pageId}?creation=${publication.published ? "published" : "review"}`;
+      } else {
+        destination = `/admin?creation=${result.status === "deferred" ? "deferred" : "pending"}`;
+      }
+    }
+  } catch {
+    destination = "/admin?creation=failed";
+  }
+  revalidatePath("/admin");
+  redirect(destination);
+}
 
 /** Inicia una sesion httpOnly; Next valida el origen de las server actions. */
 export async function login(form: FormData): Promise<void> {

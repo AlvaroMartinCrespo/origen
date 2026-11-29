@@ -1,7 +1,14 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Feed } from "@/components/feed";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/modules/publishing", () => ({
+  getPublishedPages: async () => ({ articles: [], hasMore: false }),
+}));
+
+import Home from "@/app/page";
 
 /**
  * Renderiza el listado vacio sin navegador ni base de datos.
@@ -17,6 +24,16 @@ function renderFeed(page = 1, hasMore = false, basePath = "/"): string {
 }
 
 describe("presentacion y navegacion del feed", () => {
+  it("expone la imagen LCP en el HTML con prioridad alta y variantes responsive", async () => {
+    const markup = renderToStaticMarkup(
+      await Home({ searchParams: Promise.resolve({}) }),
+    );
+    expect(markup).toContain('class="masthead-image"');
+    expect(markup).toContain('fetchPriority="high"');
+    expect(markup).toContain('loading="eager"');
+    expect(markup).toContain('sizes="100vw"');
+    expect(markup).toContain("srcSet=");
+  });
   it("conserva el mensaje vacio y oculta el simbolo decorativo a lectores de pantalla", () => {
     const markup = renderFeed();
     expect(markup).toContain("Todavía no hay publicaciones");

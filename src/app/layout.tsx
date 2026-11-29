@@ -10,6 +10,7 @@ import {
 } from "@/modules/seo";
 import { env } from "@/lib/env";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { CookieConsent } from "@/components/cookie-consent";
 import { themeInitializationScript } from "@/lib/theme";
 import "./globals.scss";
 
@@ -117,6 +118,7 @@ export default function RootLayout({
           </nav>
           <nav aria-label="Editorial y redes">
             <Link href="/sobre-origen">Política editorial</Link>
+            <CookieConsent />
             {siteConfig.social.map((profile) => (
               <a
                 key={profile.name}

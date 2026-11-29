@@ -5,23 +5,42 @@ import { adminDatabase } from "@/lib/firebase";
 import { pipelineConfig } from "@/config/pipeline";
 import { canPublishAutomatically } from "@/modules/quality";
 
-/** Publica como maximo un articulo por dia UTC, de forma atomica, y renueva sus rutas. */
-export async function publishDuePages() {
+/**
+ * Publica contenido apto y renueva sus rutas publicas.
+ * @param pageId Articulo manual opcional, independiente del limite diario automatico.
+ * @returns Numero de articulos publicados, como maximo uno.
+ */
+export async function publishDuePages(pageId?: string) {
   const database = adminDatabase();
   const pages = await database.runTransaction(async (transaction) => {
     const now = new Date().toISOString();
     const dailyReference = database.doc("site_settings/daily_publication");
     const today = now.slice(0, 10);
-    if ((await transaction.get(dailyReference)).get("date") === today)
+    if (
+      !pageId &&
+      (await transaction.get(dailyReference)).get("date") === today
+    )
       return [];
-    const scheduled = await transaction.get(
-      database
-        .collection("pages")
-        .where("status", "==", "scheduled")
-        .where("scheduled_at", "<=", now)
-        .orderBy("scheduled_at")
-        .limit(5),
-    );
+    const requested = pageId
+      ? await transaction.get(database.collection("pages").doc(pageId))
+      : null;
+    const scheduled = pageId
+      ? {
+          docs:
+            requested?.exists &&
+            requested.get("status") === "scheduled" &&
+            requested.get("scheduled_at") <= now
+              ? [requested]
+              : [],
+        }
+      : await transaction.get(
+          database
+            .collection("pages")
+            .where("status", "==", "scheduled")
+            .where("scheduled_at", "<=", now)
+            .orderBy("scheduled_at")
+            .limit(5),
+        );
     const published: { slug: string; topic_slug: string }[] = [];
     for (const document of scheduled.docs) {
       if (published.length) break;
@@ -74,7 +93,7 @@ export async function publishDuePages() {
       });
       published.push({ slug: page.slug, topic_slug: page.topic_slug });
     }
-    if (published.length)
+    if (published.length && !pageId)
       transaction.set(dailyReference, {
         date: today,
         slug: published[0].slug,
