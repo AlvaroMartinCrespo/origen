@@ -83,7 +83,9 @@ describe("rutas SEO y GEO", () => {
     const params = Promise.resolve({ slug: article.slug });
     const html = renderToStaticMarkup(await ArticlePage({ params }));
     expect(html).toContain("Alvaro Martin Crespo");
-    expect(html).toContain('rel="author"');
+    expect(html).toContain('<p class="author-name">Alvaro Martin Crespo</p>');
+    expect(html).not.toMatch(/<a[^>]*class="author-name"/);
+    expect(html).not.toContain('href="/sobre-origen#autor"');
     expect(html).toContain("Este articulo no incluye fuentes verificadas");
     expect(html.indexOf('class="author-signature"')).toBeGreaterThan(
       html.indexOf('class="source-list"'),

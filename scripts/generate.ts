@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { retrieveSource } from "../src/modules/discovery/index";
 import { enqueueGeneration, runGenerationJob } from "../src/modules/jobs/index";
 import { monitoredOperation } from "../src/lib/monitoring/bots-monitor";
+import { logError } from "../src/lib/logger";
 
 /** Recupera fuentes opcionales, genera un trabajo y programa los articulos aptos para el cron diario. */
 async function main() {
@@ -26,6 +27,6 @@ async function main() {
 }
 
 monitoredOperation("manual_generate_article", main).catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : "Fallo de generacion");
+  logError("script-generate", error);
   process.exitCode = 1;
 });

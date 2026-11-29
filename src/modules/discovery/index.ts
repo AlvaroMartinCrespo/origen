@@ -5,6 +5,7 @@ import { z } from "zod";
 import { pipelineConfig } from "@/config/pipeline";
 import { adminDatabase, documentKey } from "@/lib/firebase";
 import { similarity, slugify } from "@/lib/text";
+import { logError, logInfo, logWarn } from "@/lib/logger";
 import { enqueueGeneration } from "@/modules/jobs";
 import { existingTitles } from "@/modules/jobs/storage";
 import { fetchSourceText, retrieveSource, sourceUrl } from "./sources";
@@ -83,7 +84,8 @@ export async function discoverTopics(manual = false) {
           );
           if (inserted) discovered += 1;
         }
-      } catch {
+      } catch (error) {
+        logError("discovery", error, { feed: feed.name, url: feed.url });
         errors.push(`${feed.name}: fuente no disponible o no autorizada`);
       }
     }),
@@ -125,9 +127,27 @@ export async function discoverTopics(manual = false) {
   const results = await Promise.allSettled(
     selected.map((entry) => retrieveSource(entry.source_url)),
   );
-  const sources = results.flatMap((result) =>
-    result.status === "fulfilled" ? [result.value] : [],
-  );
+  const sources = results.flatMap((result, index) => {
+    if (result.status === "fulfilled") return [result.value];
+    logError("discovery", result.reason, {
+      sourceUrl: selected[index].source_url,
+      stage: "descarga de fuente",
+    });
+    return [];
+  });
+  logInfo("discovery", "Fuentes recuperadas", {
+    feeds: pipelineConfig.feeds.length,
+    feedErrors: errors.length,
+    newCandidates: discovered,
+    candidatesAvailable: available.length,
+    sourcesRetrieved: sources.length,
+    sourcesFailed: selected.length - sources.length,
+  });
+  if (!sources.length)
+    logWarn(
+      "discovery",
+      "Ninguna fuente utilizable; se generara un analisis sin fuentes recientes",
+    );
   const result = await enqueueGeneration(
     `Seleccion editorial de actualidad (${manual ? randomUUID() : today})`,
     "actualidad",

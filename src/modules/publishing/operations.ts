@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { adminDatabase } from "@/lib/firebase";
 import { pipelineConfig } from "@/config/pipeline";
 import { canPublishAutomatically } from "@/modules/quality";
+import { logInfo, logWarn } from "@/lib/logger";
 
 /**
  * Publica contenido apto y renueva sus rutas publicas.
@@ -42,6 +43,7 @@ export async function publishDuePages(pageId?: string) {
             .limit(5),
         );
     const published: { slug: string; topic_slug: string }[] = [];
+    const sentToReview: { slug: string; reason: string }[] = [];
     for (const document of scheduled.docs) {
       if (published.length) break;
       const page = z
@@ -78,6 +80,12 @@ export async function publishDuePages(pageId?: string) {
         !page.content.sensitive &&
         canPublishAutomatically(page.quality_checks, page.quality_score);
       if (!automatic && !(page.last_reviewed_at && structural)) {
+        sentToReview.push({
+          slug: page.slug,
+          reason: page.last_reviewed_at
+            ? "fallan controles estructurales"
+            : "no cumple la publicacion automatica y no tiene revision humana",
+        });
         transaction.update(document.ref, {
           status: "review",
           auto_publish: false,
@@ -99,7 +107,13 @@ export async function publishDuePages(pageId?: string) {
         slug: published[0].slug,
         published_at: now,
       });
+    if (sentToReview.length)
+      logWarn("publishing", "Articulos devueltos a revision", { sentToReview });
     return published;
+  });
+  logInfo("publishing", "Publicacion ejecutada", {
+    manualPageId: pageId,
+    published: pages.map((page) => page.slug),
   });
   for (const page of pages) {
     revalidatePath(`/${page.slug}`);

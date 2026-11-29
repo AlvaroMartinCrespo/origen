@@ -117,8 +117,65 @@ describe("creacion manual", () => {
 
   it("no expone errores internos al administrador", async () => {
     mocks.discover.mockRejectedValue(new Error("credencial privada"));
-    await expect(createPublication()).rejects.toThrow("/admin?creation=failed");
+    const failure = createPublication();
+    await expect(failure).rejects.toThrow("/admin?creation=failed");
+    await expect(failure).rejects.not.toThrow("credencial privada");
     expect(mocks.publish).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["discovery", () => mocks.discover.mockRejectedValue(new Error("fallo"))],
+    ["generation", () => mocks.generate.mockRejectedValue(new Error("fallo"))],
+    ["publication", () => mocks.publish.mockRejectedValue(new Error("fallo"))],
+  ])("registra en consola el fallo y la fase %s", async (step, arrange) => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    arrange();
+    await expect(createPublication()).rejects.toThrow(
+      `/admin?creation=failed&step=${step}`,
+    );
+    const output = spy.mock.calls.map((call) => String(call[0])).join("\n");
+    expect(output).toContain("[origen:manual-publication] ERROR");
+    expect(output).toContain(`"step":"${step}"`);
+    expect(output).toContain("fallo");
+    spy.mockRestore();
+  });
+
+  it("indica la fase fallida en pantalla sin detalles internos", async () => {
+    const markup = renderToStaticMarkup(
+      await AdminPage({
+        searchParams: Promise.resolve({
+          creation: "failed",
+          step: "generation",
+        }),
+      }),
+    );
+    expect(markup).toContain("durante la generacion con IA");
+    const unknown = renderToStaticMarkup(
+      await AdminPage({
+        searchParams: Promise.resolve({
+          creation: "failed",
+          step: "<script>alert(1)</script>",
+        }),
+      }),
+    );
+    expect(unknown).toContain("Consulta la cola antes de reintentar");
+    expect(unknown).not.toContain("<script>alert");
+    const prototype = renderToStaticMarkup(
+      await AdminPage({
+        searchParams: Promise.resolve({ creation: "constructor" }),
+      }),
+    );
+    expect(prototype).not.toContain('role="status"');
+  });
+
+  it("avisa de que una generacion fallida se reintentara", async () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.generate.mockResolvedValue({ status: "retry-or-failed", jobId: "j" });
+    await expect(createPublication()).rejects.toThrow(
+      "creation=pending&step=generation",
+    );
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
   });
 });
 

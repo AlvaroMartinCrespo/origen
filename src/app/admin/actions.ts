@@ -15,29 +15,75 @@ import {
 import { runGenerationJob } from "@/modules/jobs";
 import { discoverTopics } from "@/modules/discovery";
 import { documentKey } from "@/lib/firebase";
+import { logError, logInfo, logWarn } from "@/lib/logger";
+
+/** Fases de la creacion manual; se publican en la URL sin exponer detalles internos. */
+type PublicationStep = "discovery" | "generation" | "publication";
 
 /**
  * Descubre actualidad y delega asunto, titulo y categoria en Gemini, sin datos manuales.
+ * Cada fase se registra en consola del servidor; el detalle de un fallo nunca llega al navegador.
  * @returns Redirige al articulo creado o al panel con un resultado publico.
  */
 export async function createPublication(): Promise<void> {
   await requireAdmin();
+  const scope = "manual-publication";
+  const startedAt = Date.now();
+  const elapsed = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
+  let step: PublicationStep = "discovery";
   let destination = "/admin?creation=failed";
+  logInfo(scope, "Inicio de la creacion manual");
   try {
+    logInfo(scope, "Fase 1/3: buscando fuentes y encolando el trabajo");
     const queued = await discoverTopics(true);
+    logInfo(scope, "Fase 1/3 completada", {
+      discovered: queued.discovered,
+      queued: queued.queued,
+      slug: queued.slug,
+      status: queued.status,
+      feedErrors: queued.errors,
+      elapsed: elapsed(),
+    });
     if (!queued.queued || !queued.slug) {
+      logWarn(scope, "No se encolo un trabajo nuevo; no se genera nada", {
+        status: queued.status,
+      });
       destination = "/admin?creation=pending";
     } else {
+      step = "generation";
+      logInfo(scope, "Fase 2/3: generando el articulo con IA", {
+        slug: queued.slug,
+      });
       const result = await runGenerationJob(documentKey(queued.slug));
+      logInfo(scope, "Fase 2/3 completada", { ...result, elapsed: elapsed() });
       if ("pageId" in result) {
+        step = "publication";
+        logInfo(scope, "Fase 3/3: publicando", { pageId: result.pageId });
         const publication = await publishDuePages(result.pageId);
+        logInfo(scope, "Fase 3/3 completada", {
+          published: publication.published,
+          elapsed: elapsed(),
+        });
         destination = `/admin/${result.pageId}?creation=${publication.published ? "published" : "review"}`;
+      } else if (result.status === "retry-or-failed") {
+        logWarn(
+          scope,
+          "La generacion fallo y el trabajo queda para reintento; el error exacto esta en el registro de generacion y en la cola",
+          { ...result },
+        );
+        destination = "/admin?creation=pending&step=generation";
       } else {
+        logWarn(scope, "La generacion no produjo un articulo", { ...result });
         destination = `/admin?creation=${result.status === "deferred" ? "deferred" : "pending"}`;
       }
     }
-  } catch {
-    destination = "/admin?creation=failed";
+    logInfo(scope, "Creacion manual terminada", {
+      destination,
+      elapsed: elapsed(),
+    });
+  } catch (error) {
+    logError(scope, error, { step, elapsed: elapsed() });
+    destination = `/admin?creation=failed&step=${step}`;
   }
   revalidatePath("/admin");
   redirect(destination);

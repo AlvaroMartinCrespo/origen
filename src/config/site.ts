@@ -11,7 +11,7 @@ export const siteConfig = {
   author: {
     /** Nombre publico del autor y responsable editorial. */
     name: "Alvaro Martin Crespo",
-    /** Destino visible de la identidad personal. */
+    /** Identificador canonico del autor en metadatos y JSON-LD; la firma visible no enlaza a el. */
     path: "/sobre-origen#autor",
     /** Ruta local al retrato en public. */
     image: "/images/alvaro-martin-crespo.webp" as `/${string}` | null,

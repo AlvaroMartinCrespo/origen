@@ -1,9 +1,8 @@
 import Image from "next/image";
-import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { siteConfig } from "@/config/site";
 
-/** Firma editorial compacta; no inventa retratos ni perfiles personales. */
+/** Firma editorial compacta: el nombre es solo texto; los enlaces son las redes reales. */
 export function AuthorSignature() {
   const author = siteConfig.author;
   return (
@@ -24,9 +23,7 @@ export function AuthorSignature() {
       )}
       <div className="author-details">
         <p className="author-label">Por</p>
-        <Link className="author-name" href={author.path} rel="author">
-          {author.name}
-        </Link>
+        <p className="author-name">{author.name}</p>
         {author.social.length > 0 && (
           <nav className="author-social" aria-label={`Redes de ${author.name}`}>
             {author.social.map((profile) => (

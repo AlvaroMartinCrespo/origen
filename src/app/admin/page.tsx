@@ -5,6 +5,7 @@ import { env } from "@/lib/env";
 import { getAdminDashboard } from "@/modules/publishing";
 import { pageMetadata } from "@/modules/seo";
 import { CreatePublicationButton } from "@/components/create-publication-button";
+import { CreationResultLogger } from "@/components/creation-result-logger";
 import { createPublication, login, logout } from "./actions";
 
 /** Presupuesto del segmento para completar una generacion manual en Vercel. */
@@ -17,6 +18,26 @@ const creationMessages: Record<string, string> = {
   failed:
     "No se pudo completar la publicacion. Consulta la cola antes de reintentar.",
 };
+
+/** Fases que pueden fallar; la URL solo admite estos nombres. */
+const stepLabels: Record<string, string> = {
+  discovery: "la busqueda de fuentes",
+  generation: "la generacion con IA",
+  publication: "la publicacion",
+};
+
+/** Mensaje publico segun resultado y fase, sin errores internos ni secretos. */
+function creationMessage(creation?: string, step?: string): string | null {
+  if (!creation || !Object.hasOwn(creationMessages, creation)) return null;
+  const label =
+    step && Object.hasOwn(stepLabels, step) ? stepLabels[step] : undefined;
+  if (!label) return creationMessages[creation];
+  if (creation === "failed")
+    return `No se pudo completar la publicacion durante ${label}. Consulta los registros del servidor y la cola antes de reintentar.`;
+  if (creation === "pending" && step === "generation")
+    return "La generacion con IA fallo y se reintentara. El motivo esta en la cola y en los registros del servidor.";
+  return creationMessages[creation];
+}
 
 export const metadata = pageMetadata(
   "Administracion",
@@ -32,6 +53,7 @@ export default async function AdminPage({
   /** Estado del acceso y resultado de creacion. */ searchParams: Promise<{
     error?: string;
     creation?: string;
+    step?: string;
   }>;
 }) {
   if (!(await isAdmin()))
@@ -65,7 +87,8 @@ export default async function AdminPage({
       </section>
     );
   const dashboard = await getAdminDashboard();
-  const creation = (await searchParams).creation;
+  const { creation, step } = await searchParams;
+  const message = creationMessage(creation, step);
   return (
     <section className="admin-panel">
       <header className="section-heading">
@@ -83,9 +106,8 @@ export default async function AdminPage({
       <form action={createPublication} className="manual-publication">
         <h2>Nueva publicacion</h2>
         <CreatePublicationButton />
-        {creation && creationMessages[creation] && (
-          <p role="status">{creationMessages[creation]}</p>
-        )}
+        {message && <p role="status">{message}</p>}
+        <CreationResultLogger creation={creation} step={step} />
       </form>
       <dl className="stats-strip">
         <div>

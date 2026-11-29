@@ -19,7 +19,7 @@ export function CookieConsent() {
   }, []);
 
   /**
-  * Conserva la eleccion explicita y oculta el aviso sin bloquear la pagina.
+   * Conserva la eleccion explicita y oculta el aviso sin bloquear la pagina.
    * @param choice Opcion seleccionada por el visitante.
    */
   function choose(choice: CookieChoice): void {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { env, requireEnv } from "@/lib/env";
 import { pipelineConfig } from "@/config/pipeline";
+import { logInfo, redact } from "@/lib/logger";
 import { contentSchema, topicSlugSchema } from "@/types/content";
 import type { AIProvider, GenerationInput, GenerationOutput } from "./types";
 
@@ -39,6 +40,12 @@ export class GeminiProvider implements AIProvider {
 
   /** Solicita una generacion; el worker es responsable de reservar cuota antes. */
   async generate(input: GenerationInput): Promise<GenerationOutput> {
+    const startedAt = Date.now();
+    logInfo("gemini", "Enviando solicitud", {
+      model: env.GEMINI_MODEL,
+      sources: input.sources.length,
+      timeoutMs: 45_000,
+    });
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL)}:generateContent`,
       {
@@ -62,7 +69,17 @@ export class GeminiProvider implements AIProvider {
         }),
       },
     );
-    if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
+    logInfo("gemini", "Respuesta HTTP recibida", {
+      status: response.status,
+      elapsedMs: Date.now() - startedAt,
+    });
+    if (!response.ok) {
+      /** El cuerpo de Google explica el motivo real: clave invalida, modelo inexistente, cuota... */
+      const body = redact(await response.text().catch(() => "")).slice(0, 500);
+      throw new Error(
+        `Gemini HTTP ${response.status}${body ? `: ${body.replace(/\s+/g, " ")}` : ""}`,
+      );
+    }
     const result = z
       .object({
         candidates: z
@@ -77,6 +94,9 @@ export class GeminiProvider implements AIProvider {
             }),
           )
           .optional(),
+        promptFeedback: z
+          .object({ blockReason: z.string().optional() })
+          .optional(),
         usageMetadata: z
           .object({
             promptTokenCount: z.number().optional(),
@@ -87,13 +107,21 @@ export class GeminiProvider implements AIProvider {
       .parse(await response.json());
     const candidate = result.candidates?.[0];
     if (!candidate?.content || candidate.finishReason !== "STOP")
-      throw new Error("Gemini no devolvio una respuesta completa");
+      throw new Error(
+        `Gemini no devolvio una respuesta completa (finishReason=${candidate?.finishReason ?? "ninguno"}${result.promptFeedback?.blockReason ? `, bloqueo=${result.promptFeedback.blockReason}` : ""})`,
+      );
     const text = candidate.content.parts
       .map((part) => part.text ?? "")
       .join("");
-    const { topicSlug, ...content } = generationContentSchema.parse(
-      JSON.parse(text),
-    );
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error(
+        `Gemini devolvio un JSON no valido (${text.length} caracteres)`,
+      );
+    }
+    const { topicSlug, ...content } = generationContentSchema.parse(json);
     return {
       topicSlug,
       content,

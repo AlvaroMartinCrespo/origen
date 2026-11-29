@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
 import { monitoredOperation } from "@/lib/monitoring/bots-monitor";
+import { logError } from "@/lib/logger";
 
 /** Comprueba secretos de automatizacion sin autenticar configuraciones vacias. */
 export function isAuthorized(
@@ -33,7 +34,8 @@ export async function cronResponse(
     return Response.json(await monitoredOperation(action, operation), {
       headers,
     });
-  } catch {
+  } catch (error) {
+    logError("cron", error, { action });
     return Response.json(
       {
         error:

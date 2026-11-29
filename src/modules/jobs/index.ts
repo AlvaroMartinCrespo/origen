@@ -4,6 +4,7 @@ import { adminDatabase, documentKey } from "@/lib/firebase";
 import { env } from "@/lib/env";
 import { slugify } from "@/lib/text";
 import { pipelineConfig } from "@/config/pipeline";
+import { logError, logInfo, logWarn } from "@/lib/logger";
 import { getAIProvider } from "@/providers/ai";
 import { buildBrief } from "@/modules/generation";
 import { evaluateQuality } from "@/modules/quality";
@@ -93,8 +94,23 @@ export async function enqueueGeneration(
  */
 export async function runGenerationJob(jobId?: string) {
   const database = adminDatabase();
+  const scope = "generation";
   const job = await claimGenerationJob(jobId);
-  if (!job) return { status: "idle" };
+  if (!job) {
+    logWarn(
+      scope,
+      "No hay ningun trabajo elegible (pendiente y vencido, o ya reclamado)",
+      {
+        jobId,
+      },
+    );
+    return { status: "idle" };
+  }
+  logInfo(scope, "Trabajo reclamado", {
+    jobId: job.id,
+    attempt: job.attempts,
+    maxAttempts: pipelineConfig.maxAttempts,
+  });
   try {
     const payload = jobPayloadSchema.parse(job.payload);
     const titles = await existingTitles();
@@ -111,6 +127,9 @@ export async function runGenerationJob(jobId?: string) {
       provider.limits.requestsPerDay,
     );
     if (!usageId) {
+      logWarn(scope, "Cuota de IA agotada; el trabajo se pospone un minuto", {
+        jobId: job.id,
+      });
       await updateClaimedJob(job, {
         status: "pending",
         attempts: job.attempts - 1,
@@ -119,7 +138,19 @@ export async function runGenerationJob(jobId?: string) {
       });
       return { status: "deferred" };
     }
+    logInfo(scope, "Llamando al proveedor de IA", {
+      jobId: job.id,
+      provider: provider.name,
+      model: env.GEMINI_MODEL,
+      sources: payload.sources.length,
+    });
     const output = await provider.generate(brief);
+    logInfo(scope, "Respuesta de IA recibida y validada", {
+      jobId: job.id,
+      title: output.content.title,
+      inputTokens: output.inputTokens,
+      outputTokens: output.outputTokens,
+    });
     await database.collection("ai_usage").doc(usageId).update({
       input_tokens: output.inputTokens,
       output_tokens: output.outputTokens,
@@ -140,14 +171,36 @@ export async function runGenerationJob(jobId?: string) {
         details:
           "La seleccion autonoma necesita citar al menos una fuente recuperada para publicarse sin revision",
       });
-    return await completeGeneration(job, {
+    const failedChecks = quality.checks.filter((check) => !check.passed);
+    if (failedChecks.length)
+      logWarn(
+        scope,
+        "Controles de calidad no superados; el articulo ira a revision",
+        {
+          jobId: job.id,
+          score: quality.score,
+          failed: failedChecks.map(
+            (check) => `${check.check}: ${check.details}`,
+          ),
+        },
+      );
+    const completed = await completeGeneration(job, {
       slug,
       topicSlug: topicSlugSchema.parse(output.topicSlug ?? payload.topicSlug),
       content: output.content,
       sources: brief.autonomous ? citedSources : payload.sources,
       quality,
     });
+    logInfo(scope, "Articulo guardado", { jobId: job.id, ...completed });
+    return completed;
   } catch (error) {
+    const willRetry = job.attempts < pipelineConfig.maxAttempts;
+    logError(scope, error, {
+      jobId: job.id,
+      attempt: job.attempts,
+      maxAttempts: pipelineConfig.maxAttempts,
+      outcome: willRetry ? "reintento programado" : "trabajo fallido",
+    });
     await updateClaimedJob(job, {
       status: job.attempts >= pipelineConfig.maxAttempts ? "failed" : "pending",
       run_after: new Date(

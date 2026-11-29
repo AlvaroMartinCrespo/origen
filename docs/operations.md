@@ -132,3 +132,20 @@ elegidos por Gemini, nunca el identificador interno de la solicitud.
 Las selecciones autonomas sin una fuente recuperada y citada quedan en revision.
 Las cuotas de IA siguen siendo compartidas; si se agotan, el trabajo queda pendiente
 para una ejecucion posterior. Los estados y errores del trabajo se consultan en la cola.
+
+## Registros y diagnostico de fallos
+
+Todo el pipeline escribe en la consola del **servidor** con el prefijo `[origen:zona]`
+(`manual-publication`, `discovery`, `generation`, `gemini`, `publishing`, `cron`).
+En local aparecen en la terminal donde corre `npm run dev`; en Vercel, en
+*Logs* de la funcion. Los secretos de entorno se sustituyen por `[oculto]`.
+
+- **Creacion manual** (`/admin`): cada fase (descubrimiento, generacion, publicacion)
+  registra inicio, resultado y duracion. Un fallo imprime la causa real (mensaje,
+  codigo de Firestore, pila y causa encadenada) y redirige con `?creation=failed&step=<fase>`.
+- **Pantalla y consola del navegador**: solo muestran la fase que fallo, nunca el
+  detalle interno. El detalle esta siempre en los registros del servidor.
+- **Generacion**: un fallo de Gemini incluye el cuerpo de la respuesta de Google
+  (clave invalida, modelo inexistente, cuota...) y queda tambien en `error_message`
+  del trabajo, visible en la tabla *Cola reciente*.
+- **Descubrimiento**: cada feed o fuente que falla se registra con su URL y su causa.
