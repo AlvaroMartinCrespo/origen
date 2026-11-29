@@ -103,6 +103,7 @@ export async function getReviewPage(id: string) {
           slug: z.string(),
           status: z.string(),
           content: contentSchema,
+          last_reviewed_at: z.string().nullable().default(null),
           page_sources: z.array(
             z.object({
               title: z.string(),

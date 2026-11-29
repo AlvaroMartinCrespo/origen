@@ -2,14 +2,30 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Feed } from "@/components/feed";
+import { textArticleFixture } from "./fixtures";
+import type { Article } from "@/types/content";
+
+const getPublishedPages = vi.hoisted(() => vi.fn());
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/modules/publishing", () => ({
-  getPublishedPages: async () => ({ articles: [], hasMore: false }),
+  getPublishedPages,
   getSitemapPages: async () => [{ slug: "articulo", updatedAt: "2026-01-01", topicSlug: "educacion-internacional" }],
 }));
 
 import Home from "@/app/page";
+import TopicPage from "@/app/tema/[topic]/page";
+
+const articles: Article[] = Array.from({ length: 7 }, (_, index) => ({
+  id: `id-${index}`, slug: `articulo-${index}`, topicSlug: "demografia",
+  publishedAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z",
+  content: { ...textArticleFixture(), title: `Articulo ${index}` }, sources: [], lastReviewedAt: null,
+}));
+getPublishedPages.mockImplementation(async (page = 1, topic?: string, pageSize = 12) => {
+  const filtered = articles.filter((article) => !topic || article.topicSlug === topic);
+  const offset = (page - 1) * pageSize;
+  return { articles: filtered.slice(offset, offset + pageSize), hasMore: filtered.length > offset + pageSize };
+});
 
 /**
  * Renderiza el listado vacio sin navegador ni base de datos.
@@ -41,6 +57,22 @@ describe("presentacion y navegacion del feed", () => {
     expect(markup).toContain("Mostrar más temas");
     expect(markup).toContain('href="/tema/educacion-internacional"');
     expect(markup).toContain("Mostrar menos temas");
+  });
+  it("limita la portada a tres y mantiene el acceso a los anteriores", async () => {
+    const markup = renderToStaticMarkup(await Home({ searchParams: Promise.resolve({}) }));
+    expect(getPublishedPages).toHaveBeenCalledWith(1, undefined, 3);
+    expect(markup.match(/class="feed-item"/g)).toHaveLength(3);
+    expect(markup).toContain('href="/?page=2"');
+    const next = renderToStaticMarkup(await Home({ searchParams: Promise.resolve({ page: "2" }) }));
+    expect(next).toContain("Publicaciones anteriores");
+    expect(next).toContain('href="/articulo-3"');
+    expect(next).not.toContain('href="/articulo-0"');
+  });
+  it("muestra las publicaciones de Demografía, no solo tres", async () => {
+    const markup = renderToStaticMarkup(await TopicPage({ params: Promise.resolve({ topic: "demografia" }), searchParams: Promise.resolve({}) }));
+    expect(getPublishedPages).toHaveBeenCalledWith(1, "demografia");
+    expect(markup).toContain("Demografía");
+    expect(markup.match(/class="feed-item"/g)).toHaveLength(7);
   });
   it("conserva el mensaje vacio y oculta el simbolo decorativo a lectores de pantalla", () => {
     const markup = renderFeed();

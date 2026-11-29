@@ -66,6 +66,7 @@ describe("bots-monitor", () => {
     expect(await response.json()).toMatchObject({
       published: 1,
       status: "published",
+      generationStatus: "published",
     });
     expect(pipeline.discover.mock.invocationCallOrder[0]).toBeLessThan(
       pipeline.generate.mock.invocationCallOrder[0],
@@ -82,6 +83,15 @@ describe("bots-monitor", () => {
       "publish_articles",
       "daily_editorial_pipeline",
     ]);
+  });
+  it("distingue la recuperacion historica de una generacion nueva fallida", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}")));
+    pipeline.generate.mockResolvedValue({ status: "deferred" });
+    pipeline.publish.mockResolvedValue({ published: 1 });
+    const response = await daily(new Request("https://origen.example/api/cron/daily", {
+      headers: { authorization: `Bearer ${config.CRON_SECRET}` },
+    }));
+    expect(await response.json()).toMatchObject({ published: 1, generationStatus: "deferred" });
   });
   it("interrumpe el pipeline y reporta una excepcion sin publicarla ni exponer datos", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));

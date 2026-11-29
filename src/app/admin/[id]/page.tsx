@@ -36,6 +36,13 @@ export default async function ReviewPage({
         </p>
       </header>
       <section>
+        <h2>Información editorial</h2>
+        <p>Generado con IA · {page.last_reviewed_at ? `Revisión editorial: ${page.last_reviewed_at}` : "Sin revisión humana registrada"}</p>
+        {!page.page_sources.length && (
+          <p>Análisis de contexto generado con IA, sin verificación de noticias recientes ni fuentes verificadas.</p>
+        )}
+      </section>
+      <section>
         <h2>Controles</h2>
         <ul>
           {page.quality_checks.map((check) => (

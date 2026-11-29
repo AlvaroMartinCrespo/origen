@@ -121,17 +121,7 @@ export default async function ArticlePage({
               {displayDate(article.updatedAt)}
             </time>
           </p>
-          <p className="disclosure">
-            Generado con IA ·{" "}
-            {article.lastReviewedAt
-              ? `Revision editorial: ${displayDate(article.lastReviewedAt)}`
-              : "Sin revision humana registrada"}{" "}
-            · <Link href="/sobre-origen">Politica editorial</Link>
-          </p>
         </header>
-        {!article.sources.length && (
-          <p className="disclosure">Análisis de contexto generado con IA, sin verificación de noticias recientes.</p>
-        )}
         <p className="answer-summary">{article.content.answerSummary}</p>
         {article.content.sections.map((section, index) => (
           <section key={index}>
@@ -164,13 +154,9 @@ export default async function ArticlePage({
             ))}
           </section>
         )}
-        <section className="source-list">
-          <h2>
-            {article.sources.length
-              ? "Fuentes consultadas"
-              : "Sobre este analisis"}
-          </h2>
-          {article.sources.length ? (
+        {article.sources.length > 0 && (
+          <section className="source-list">
+            <h2>Fuentes consultadas</h2>
             <ol>
               {article.sources.map((source) => (
                 <li key={source.url}>
@@ -181,16 +167,10 @@ export default async function ArticlePage({
                 </li>
               ))}
             </ol>
-          ) : (
-            <p>
-              Este articulo no incluye fuentes verificadas. Es un analisis de
-              contexto y posibles escenarios futuros, no una confirmacion de
-              hechos recientes.
-            </p>
-          )}
-        </section>
+          </section>
+        )}
         <Link className="text-link" href={`/tema/${article.topicSlug}`}>
-          Mas sobre {topic?.name ?? article.topicSlug} →
+          Más sobre {topic?.name ?? article.topicSlug} →
         </Link>
         <AuthorSignature />
       </article>

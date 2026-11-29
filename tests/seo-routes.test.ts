@@ -3,7 +3,7 @@ import Parser from "rss-parser";
 import type { Article } from "@/types/content";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { articleFixture, textArticleFixture } from "./fixtures";
+import { articleFixture, sourceFixtures, textArticleFixture } from "./fixtures";
 
 /** Consultas simuladas: las rutas nunca acceden a borradores ni a servicios reales. */
 const publishing = vi.hoisted(() => ({
@@ -73,11 +73,11 @@ beforeEach(() => {
 });
 
 describe("rutas SEO y GEO", () => {
-  it("muestra la firma al final del articulo y explica la ausencia de fuentes", async () => {
+  it("muestra la firma y el enlace tematico sin avisos editoriales publicos", async () => {
     publishing.getPublishedPage.mockResolvedValue({
       ...article,
       id: "published",
-      content: articleFixture(),
+      content: textArticleFixture(),
       sources: [],
       lastReviewedAt: null,
     });
@@ -87,10 +87,14 @@ describe("rutas SEO y GEO", () => {
     expect(html).toContain('<p class="author-name">Alvaro Martin Crespo</p>');
     expect(html).not.toMatch(/<a[^>]*class="author-name"/);
     expect(html).not.toContain('href="/sobre-origen#autor"');
-    expect(html).toContain("Este articulo no incluye fuentes verificadas");
-    expect(html.indexOf('class="author-signature"')).toBeGreaterThan(
-      html.indexOf('class="source-list"'),
-    );
+    expect(html).not.toContain("Generado con IA");
+    expect(html).not.toContain("Sin revision humana registrada");
+    expect(html).not.toContain("Análisis de contexto generado");
+    expect(html).not.toContain("Sobre este analisis");
+    expect(html).not.toContain('class="disclosure"');
+    expect(html).not.toContain('class="source-list"');
+    expect(html).toContain('href="/tema/espacio"');
+    expect(html).toContain("Más sobre Espacio");
     expect(await generateMetadata({ params })).toMatchObject({
       authors: [
         {
@@ -100,6 +104,12 @@ describe("rutas SEO y GEO", () => {
       ],
       openGraph: { authors: ["https://origen.example/sobre-origen#autor"] },
     });
+  });
+  it("conserva las fuentes cuando se han aportado al articulo", async () => {
+    publishing.getPublishedPage.mockResolvedValue({ ...article, id: "published", content: articleFixture(), sources: sourceFixtures, lastReviewedAt: null });
+    const html = renderToStaticMarkup(await ArticlePage({ params: Promise.resolve({ slug: article.slug }) }));
+    expect(html).toContain("Fuentes consultadas");
+    expect(html).toContain('href="https://science.nasa.gov/"');
   });
   it("sirve el articulo publicado aunque falle el indice de relacionados", async () => {
     const content = textArticleFixture();

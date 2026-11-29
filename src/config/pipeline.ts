@@ -13,6 +13,7 @@ export const pipelineConfig = {
   retryBaseSeconds: 60,
   maxRelatedPages: 4,
   feedPageSize: 12,
+  homeFeedPageSize: 3,
   discoveryLimit: 10,
   sourcePairSimilarity: 0.2,
   sourceTimeoutMs: 10_000,
@@ -137,6 +138,11 @@ export const pipelineConfig = {
       name: "Espacio",
       description:
         "Exploración espacial, astronomía y nuevas misiones con contexto. Descubre qué sabemos del universo y consulta las fuentes originales en Origen.",
+    },
+    {
+      slug: "demografia",
+      name: "Demografía",
+      description: "Población, natalidad, envejecimiento y cambios demográficos explicados con contexto.",
     },
   ],
 } as const;

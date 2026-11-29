@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { logError } from "@/lib/logger";
 import { pipelineConfig, resolveTopic } from "@/config/pipeline";
 import { Feed } from "@/components/feed";
 import { getPublishedPages } from "@/modules/publishing";
@@ -50,7 +51,10 @@ export default async function TopicPage({
   if (!topic) notFound();
   const page = Number((await searchParams).page ?? 1);
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) notFound();
-  const { articles, hasMore } = await getPublishedPages(page, topic.slug);
+  const { articles, hasMore } = await getPublishedPages(page, topic.slug).catch((error: unknown) => {
+    logError("topic", error, { topic: topic.slug, page });
+    throw error;
+  });
   if (
     !articles.length &&
     (page > 1 || !pipelineConfig.topics.some((entry) => entry.slug === slug))

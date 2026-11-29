@@ -38,7 +38,7 @@ export default async function Home({
   const page = Number(params.page ?? 1);
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) notFound();
   const [{ articles, hasMore }, catalog] = await Promise.all([
-    getPublishedPages(page),
+    getPublishedPages(page, undefined, pipelineConfig.homeFeedPageSize),
     getSitemapPages(),
   ]);
   const known = new Set<string>(pipelineConfig.topics.map((topic) => topic.slug));
@@ -107,7 +107,7 @@ export default async function Home({
       </nav>
       <section aria-labelledby="latest">
         <div className="section-heading">
-          <h2 id="latest">Últimas publicaciones</h2>
+          <h2 id="latest">{page === 1 ? "Últimas publicaciones" : "Publicaciones anteriores"}</h2>
           <span>De lo reciente a lo relevante</span>
         </div>
         <Feed articles={articles} page={page} hasMore={hasMore} />

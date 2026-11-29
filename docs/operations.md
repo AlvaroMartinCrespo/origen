@@ -28,7 +28,7 @@ La generación manual y automática guarda y publica directamente el artículo v
 
 El cron diario reserva una nueva solicitud por día y procesa un trabajo elegible. Puede recuperar adicionalmente una programación antigua vencida válida por día. El botón Publicar ahora permanece en el listado y detalle de `scheduled` y `review` antiguos; ignora la fecha y no requiere aprobación. Los artículos antiguos en `review` no se publican en bloque.
 
-Los cron se activan al desplegar en producción en Vercel con `CRON_SECRET`; no corren desde `npm run dev`. Para una ejecución extraordinaria, llamar al endpoint autenticado desde una herramienta segura, sin versionar secretos.
+Los cron se activan al desplegar en producción en Vercel con `CRON_SECRET`; comprueba en Settings > Cron Jobs que `/api/cron/daily` está habilitado. El horario es UTC y Hobby puede ejecutarlo en cualquier minuto de la hora. El log `Generacion diaria publicada` y `generationStatus: published` confirman una nueva publicación; una respuesta HTTP 200 sola no la garantiza. Vercel no reintenta automáticamente una invocación fallida; la cola de Origen recupera trabajos elegibles en futuras ejecuciones. No corren desde `npm run dev`. Para una ejecución extraordinaria, llamar al endpoint autenticado desde una herramienta segura, sin versionar secretos.
 
 ## Incidencias de trabajos
 
@@ -58,6 +58,10 @@ El panel presenta las últimas 100 páginas y 30 trabajos. Los totales de tokens
 Habilitar la API en Google Cloud, crear cuenta de servicio y dar a su email lectura de la propiedad verificada. Configurar email, clave PEM y propiedad (`sc-domain:dominio` o URL-prefix exacto) únicamente en el servidor.
 
 La integración usa OAuth de solo lectura, lotes de 1.000 filas y cursor persistente. Solo importa URLs canónicas de artículos del dominio configurado. Usa tres días de margen y reprocesa siete días de forma idempotente. No detecta citas de asistentes, no fuerza indexación y no mide visitas o clics sociales. La API puede omitir datos y no equivale a analítica completa.
+
+## Listados publicos
+
+La portada muestra tres artículos por página; las páginas temáticas conservan su paginación de doce. Si el índice compuesto temático de Firestore falta o está en construcción, la consulta de categorías y relacionados utiliza temporalmente el índice general de publicaciones, filtrando por `topic_slug` en lotes con cursores. Esta alternativa puede consumir más lecturas; desplegar `firestore.indexes.json` sigue siendo recomendable. La información editorial por artículo se muestra en administración y la política general permanece en Sobre Origen.
 
 ## Archivo y revalidación
 

@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
-import { FieldPath } from "firebase-admin/firestore";
+import { FieldPath, type QueryDocumentSnapshot } from "firebase-admin/firestore";
+import { logWarn } from "@/lib/logger";
 import { hasDatabase, adminDatabase, documentKey } from "@/lib/firebase";
 import { pipelineConfig } from "@/config/pipeline";
 import { contentSchema, type Article } from "@/types/content";
@@ -47,30 +48,66 @@ function toArticle(value: unknown): Article {
 }
 
 /** Centraliza los filtros publicos: Admin SDK omite las reglas de seguridad del cliente. */
-function publishedQuery(topic?: string) {
+function publishedQuery(topic?: string, cutoff = new Date().toISOString()) {
   let query = adminDatabase()
     .collection("pages")
     .where("status", "==", "published")
-    .where("published_at", "<=", new Date().toISOString());
+    .where("published_at", "<=", cutoff);
   if (topic) query = query.where("topic_slug", "==", topic);
   return query
     .orderBy("published_at", "desc")
     .orderBy(FieldPath.documentId(), "desc");
 }
 
+/** Un indice compuesto tematico ausente o en construccion no debe romper los hubs. */
+function isMissingIndex(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const details = error as Error & { code?: unknown; details?: unknown };
+  return (details.code === 9 || details.code === "9" || details.code === "failed-precondition") &&
+    /index/i.test(`${error.message} ${String(details.details ?? "")}`);
+}
+
+/** Usa el indice general que utiliza la portada y filtra en lotes solo si falta el tematico. */
+async function readPublishedDocuments(offset: number, limit: number, topic?: string): Promise<QueryDocumentSnapshot[]> {
+  const cutoff = new Date().toISOString();
+  try {
+    return (await publishedQuery(topic, cutoff).offset(offset).limit(limit).get()).docs;
+  } catch (error) {
+    if (!topic || !isMissingIndex(error)) throw error;
+    logWarn("publishing", "Indice tematico no disponible; usando catalogo general", { topic });
+  }
+  const batchSize = 100;
+  const query = publishedQuery(undefined, cutoff);
+  const selected: QueryDocumentSnapshot[] = [];
+  let skipped = 0;
+  let cursor: QueryDocumentSnapshot | undefined;
+  while (selected.length < limit) {
+    const batch = await (cursor ? query.startAfter(cursor) : query).limit(batchSize).get();
+    for (const document of batch.docs) {
+      if (document.get("topic_slug") !== topic) continue;
+      if (skipped < offset) {
+        skipped++;
+        continue;
+      }
+      selected.push(document);
+      if (selected.length === limit) return selected;
+    }
+    if (batch.size < batchSize) break;
+    cursor = batch.docs[batch.docs.length - 1];
+  }
+  return selected;
+}
+
 /** Lee un listado paginado con orden estable; los borradores nunca se consultan. */
-export async function getPublishedPages(page = 1, topic?: string) {
+export async function getPublishedPages(page = 1, topic?: string, pageSize: number = pipelineConfig.feedPageSize) {
   if (!hasDatabase) return { articles: [] as Article[], hasMore: false };
-  const offset = (Math.max(1, page) - 1) * pipelineConfig.feedPageSize;
-  const pages = await publishedQuery(topic)
-    .offset(offset)
-    .limit(pipelineConfig.feedPageSize + 1)
-    .get();
+  const offset = (Math.max(1, page) - 1) * pageSize;
+  const pages = await readPublishedDocuments(offset, pageSize + 1, topic);
   return {
-    articles: pages.docs
-      .slice(0, pipelineConfig.feedPageSize)
+    articles: pages
+      .slice(0, pageSize)
       .map((page) => toArticle({ ...page.data(), id: page.id })),
-    hasMore: pages.size > pipelineConfig.feedPageSize,
+    hasMore: pages.length > pageSize,
   };
 }
 
@@ -109,12 +146,12 @@ export async function getLinkedPages(pageId: string): Promise<Article[]> {
     current.get("published_at") > new Date().toISOString()
   )
     return [];
-  const pages = await publishedQuery(
+  const pages = await readPublishedDocuments(
+    0,
+    pipelineConfig.maxRelatedPages + 1,
     z.string().parse(current.get("topic_slug")),
-  )
-    .limit(pipelineConfig.maxRelatedPages + 1)
-    .get();
-  return pages.docs
+  );
+  return pages
     .filter((page) => page.id !== pageId)
     .slice(0, pipelineConfig.maxRelatedPages)
     .map((page) => toArticle({ ...page.data(), id: page.id }));

@@ -59,8 +59,7 @@ export default function AboutPage() {
           humana previa. Los controles técnicos descartan contenido inválido,
           citas sin respaldo y duplicados detectados. Los temas sensibles se
           señalan como avisos editoriales; no sustituyen el asesoramiento
-          profesional. Cada artículo muestra sus fechas reales y si existe una
-          revisión humana registrada.
+          profesional. Cada artículo muestra sus fechas reales; la información de revisión se conserva en la administración.
         </p>
       </section>
       <section>
@@ -77,8 +76,7 @@ export default function AboutPage() {
         <p>
           {siteConfig.author.name} es el autor y responsable editorial de
           Origen. La firma identifica la autoria del proyecto, no una revision
-          humana de cada texto: cada publicacion indica si tiene una revision
-          registrada. El canal publico de correcciones esta pendiente de
+          humana de cada texto: la información sobre revisiones se conserva en la administración. El canal publico de correcciones esta pendiente de
           configurar.
         </p>
         <AuthorSignature />
