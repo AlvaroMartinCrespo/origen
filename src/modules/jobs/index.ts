@@ -8,34 +8,25 @@ import { logError, logInfo, logWarn, redact } from "@/lib/logger";
 import { getAIProvider } from "@/providers/ai";
 import { buildBrief } from "@/modules/generation";
 import { evaluateQuality } from "@/modules/quality";
-import {
-  topicSlugSchema,
-  webUrlSchema,
-  type SourceMaterial,
-} from "@/types/content";
+import { topicSlugSchema, type SourceMaterial } from "@/types/content";
 import {
   claimGenerationJob,
   completeGeneration,
+  type CompletedGeneration,
   existingTitles,
   reserveAIRequest,
   updateClaimedJob,
 } from "./storage";
+import { jobPayloadSchema } from "./payload";
 
-/** Contrato persistido del payload, tambien validado al recuperar trabajos. */
-export const jobPayloadSchema = z.object({
-  title: z.string().min(12).max(200),
-  topicSlug: topicSlugSchema,
-  sources: z
-    .array(
-      z.object({
-        title: z.string(),
-        url: webUrlSchema,
-        text: z.string().min(100).max(pipelineConfig.sourceMaxCharacters),
-        accessedAt: z.iso.datetime(),
-      }),
-    )
-    .max(8),
-});
+export { jobPayloadSchema } from "./payload";
+
+/** Resultado explicito: pageId solo existe si se ha guardado un articulo. */
+export type GenerationJobResult =
+  | CompletedGeneration
+  | { status: "idle" }
+  | { status: "deferred" }
+  | { status: "retry-or-failed"; jobId: string };
 
 /**
  * Encola idempotentemente por slug sin sobrescribir trabajos existentes.
@@ -92,7 +83,9 @@ export async function enqueueGeneration(
  * @param jobId Identificador opcional del unico trabajo manual que puede ejecutarse.
  * @returns Estado de generacion e identificador del articulo cuando se ha creado.
  */
-export async function runGenerationJob(jobId?: string) {
+export async function runGenerationJob(
+  jobId?: string,
+): Promise<GenerationJobResult> {
   const database = adminDatabase();
   const scope = "generation";
   const job = await claimGenerationJob(jobId);
@@ -155,14 +148,20 @@ export async function runGenerationJob(jobId?: string) {
       input_tokens: output.inputTokens,
       output_tokens: output.outputTokens,
     });
-    const sources = brief.autonomous ? (output.sources ?? []) : payload.sources;
+    const sources: SourceMaterial[] = brief.autonomous
+      ? (output.sources ?? [])
+      : payload.sources;
     const quality = evaluateQuality(output.content, sources, titles);
     const slug = slugify(output.content.title);
     if (!slug)
       throw new Error("El titulo generado no permite crear una URL valida");
     if (
       brief.autonomous &&
-      new Set(sources.filter((source) => source.grounded).map((source) => source.url)).size < 2
+      new Set(
+        sources
+          .filter((source) => source.grounded === true)
+          .map((source) => source.url),
+      ).size < 2
     ) {
       throw new Error("La publicacion de actualidad requiere al menos dos referencias de Google Search");
     }

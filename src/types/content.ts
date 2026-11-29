@@ -44,19 +44,19 @@ export const contentSchema = z.object({
 /** Contenido validado; no contiene HTML ni Markdown ejecutable. */
 export type ArticleContent = z.infer<typeof contentSchema>;
 
-/** Fuente recuperada por el servidor o citada por Google Search. */
-export interface SourceMaterial {
-  /** Referencia de grounding obtenida de los metadatos de Gemini, no del JSON redactado. */
-  grounded?: true;
-  /** Titulo de la fuente. */
-  title: string;
-  /** URL devuelta por el proveedor o recuperada por el servidor. */
-  url: string;
+/** Contrato comun de fuentes recuperadas o referencias de Google Search. */
+export const sourceMaterialSchema = z.object({
+  /** Referencia de grounding obtenida de metadatos del proveedor. */
+  grounded: z.literal(true).optional(),
+  title: z.string(),
+  url: webUrlSchema,
   /** Extracto recuperado; vacio para referencias de grounding. */
-  text: string;
-  /** Fecha real de recuperacion ISO. */
-  accessedAt: string;
-}
+  text: z.string(),
+  accessedAt: z.iso.datetime(),
+});
+
+/** Una sola definicion para validacion en runtime y tipos TypeScript. */
+export type SourceMaterial = z.infer<typeof sourceMaterialSchema>;
 
 /** Representacion publica de una pagina persistida. */
 export interface Article {

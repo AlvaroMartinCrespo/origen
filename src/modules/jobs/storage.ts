@@ -36,6 +36,13 @@ export interface GenerationCompletion {
   quality: ReturnType<typeof evaluateQuality>;
 }
 
+/** Resultado de una generacion persistida correctamente. */
+export interface CompletedGeneration {
+  status: "scheduled" | "review";
+  pageId: string;
+  score: number;
+}
+
 /** Recupera titulos recientes para deduplicar sin leer payloads privados. */
 export async function existingTitles(): Promise<string[]> {
   const pages = await adminDatabase()
@@ -205,10 +212,10 @@ export async function updateClaimedJob(
 export async function completeGeneration(
   job: ClaimedJob,
   input: GenerationCompletion,
-) {
+): Promise<CompletedGeneration> {
   const database = adminDatabase();
   const pageId = randomUUID();
-  return database.runTransaction(async (transaction) => {
+  return database.runTransaction<CompletedGeneration>(async (transaction) => {
     const jobRef = database.collection("generation_jobs").doc(job.id);
     const slugRef = database
       .collection("page_slugs")
