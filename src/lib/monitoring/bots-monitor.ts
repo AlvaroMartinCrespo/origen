@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "@/lib/env";
+import { logError } from "@/lib/logger";
 
 /** Envia un reporte opcional y acotado; ningun fallo del monitor se propaga. */
 async function report(
@@ -83,12 +84,14 @@ export async function monitoredOperation<Result>(
     }
     if (
       result === false ||
-      summary.status === "retry-or-failed" ||
+      ["retry-or-failed", "daily-failed", "deferred"].includes(String(summary.status)) ||
       (typeof summary.errorCount === "number" && summary.errorCount > 0)
     ) {
       await reportError(
         action,
-        "La operacion contiene fallos; consultar los registros privados",
+        summary.status === "deferred"
+          ? "Generacion aplazada; comprobar cuota y proximo intento"
+          : "La operacion contiene fallos; consultar los registros privados",
         summary,
       );
     } else {
@@ -96,10 +99,14 @@ export async function monitoredOperation<Result>(
     }
     return result;
   } catch (error) {
-    await reportError(
-      action,
-      "La operacion no se ha completado; consultar los registros privados",
-    );
+    logError("monitoring", error, { action });
+    // Solo clasificaciones seguras: nunca enviar mensajes brutos, enlaces de consola ni secretos.
+    const extra = error instanceof Error ? error as Error & { code?: unknown; details?: unknown } : undefined;
+    const missingIndex = (extra?.code === 9 || extra?.code === "9" || extra?.code === "failed-precondition") && /index/i.test(`${extra.message} ${String(extra.details ?? "")}`);
+    await reportError(action, missingIndex
+      ? "Falta un indice de Firestore; consultar los registros privados"
+      : "La operacion no se ha completado; consultar los registros privados",
+      missingIndex ? { reason: "firestore-missing-index" } : undefined);
     throw error;
   }
 }

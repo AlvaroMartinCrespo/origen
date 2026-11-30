@@ -117,11 +117,12 @@ describe("descubrimiento autonomo compartido", () => {
 
   it("no repite el descubrimiento automatico reservado", async () => {
     mocks.daily.mockResolvedValue({
-      get: () => new Date().toISOString().slice(0, 10),
+      get: (field: string) => field === "job_id" ? "reserved-job" : new Date().toISOString().slice(0, 10),
     });
     await expect(discoverTopics()).resolves.toMatchObject({
       queued: 0,
       status: "already-queued",
+      jobId: "reserved-job",
     });
     expect(mocks.enqueue).not.toHaveBeenCalled();
     expect(mocks.feed).not.toHaveBeenCalled();
@@ -152,7 +153,7 @@ describe("descubrimiento autonomo compartido", () => {
     expect(mocks.candidates).not.toHaveBeenCalled();
     expect(mocks.retrieve).not.toHaveBeenCalled();
     expect(mocks.enqueue).toHaveBeenCalledWith(
-      expect.any(String), "actualidad", [], undefined, true,
+      expect.any(String), "actualidad", [], undefined,
     );
   });
 });

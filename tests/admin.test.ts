@@ -28,6 +28,8 @@ vi.mock("@/modules/publishing", () => ({
   archiveReviewedPage: vi.fn(),
   publishPageNow: mocks.publish,
   getAdminDashboard: mocks.dashboard,
+  getAdminPages: vi.fn(),
+  getAdminJobs: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("next/navigation", () => ({
@@ -45,8 +47,8 @@ beforeEach(() => {
   mocks.dashboard.mockResolvedValue({
     pages: [],
     jobs: [],
-    metrics: [],
-    usage: [],
+    pagesCursor: null,
+    jobsCursor: null,
   });
   mocks.discover.mockResolvedValue({ queued: 1, slug: "seleccion-editorial" });
   mocks.generate.mockResolvedValue({ status: "published", pageId: "page-id" });
@@ -60,8 +62,25 @@ describe("creacion manual", () => {
     );
     expect(markup).not.toContain('name="title"');
     expect(markup).not.toContain('name="topic"');
-    expect(markup).toContain("Crear publicacion");
+    expect(markup).toContain("Nueva publicación");
+    expect(markup.match(/Nueva publicación/g)).toHaveLength(1);
+    expect(markup).not.toContain("Intentos IA");
+    expect(markup).not.toContain("Impresiones");
+    expect(markup).not.toContain("Mostrar más");
     expect(markup).toContain('aria-busy="false"');
+  });
+
+  it("muestra diez filas y un control independiente por listado si quedan registros", async () => {
+    const date = "2026-11-30T04:20:00.000Z";
+    const pages = Array.from({ length: 10 }, (_, i) => ({ id: `page-${i}`, title: `Articulo ${i}`, status: "published", quality_score: 90, updated_at: date }));
+    const jobs = Array.from({ length: 10 }, (_, i) => ({ id: `job-${i}`, status: "completed", attempts: 1, error_message: null, created_at: date }));
+    mocks.dashboard.mockResolvedValue({ pages, jobs, pagesCursor: { date, id: pages[9].id }, jobsCursor: { date, id: jobs[9].id } });
+    const markup = renderToStaticMarkup(await AdminPage({ searchParams: Promise.resolve({}) }));
+    expect(markup.match(/<tr>/g)).toHaveLength(22);
+    expect(markup).toContain('aria-controls="recent-pages"');
+    expect(markup).toContain('aria-controls="recent-jobs"');
+    expect(markup).toContain("10 páginas");
+    expect(markup).toContain("10 trabajos");
   });
 
   it("oculta el formulario y no consulta datos privados sin sesion", async () => {
@@ -117,7 +136,7 @@ describe("creacion manual", () => {
   });
 
   it("muestra Publicar ahora para scheduled y review, nunca para published", async () => {
-    mocks.dashboard.mockResolvedValue({ pages: ["scheduled", "review", "published"].map(status => ({ id: status, title: status, status, quality_score: 80 })), jobs: [], metrics: [], usage: [] });
+    mocks.dashboard.mockResolvedValue({ pages: ["scheduled", "review", "published"].map(status => ({ id: status, title: status, status, quality_score: 80 })), jobs: [], pagesCursor: null, jobsCursor: null });
     const markup = renderToStaticMarkup(await AdminPage({ searchParams: Promise.resolve({}) }));
     expect(markup.match(/Publicar ahora/g)).toHaveLength(2);
     expect(markup).not.toContain('name="reviewer"');

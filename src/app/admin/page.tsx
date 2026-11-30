@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { LockKeyhole, LogOut } from "lucide-react";
 import { isAdmin } from "@/lib/admin-auth";
 import { env } from "@/lib/env";
@@ -6,7 +5,8 @@ import { getAdminDashboard } from "@/modules/publishing";
 import { pageMetadata } from "@/modules/seo";
 import { CreatePublicationButton } from "@/components/create-publication-button";
 import { CreationResultLogger } from "@/components/creation-result-logger";
-import { createPublication, login, logout, publishPage } from "./actions";
+import { createPublication, login, logout } from "./actions";
+import { AdminPagesList, AdminJobsList } from "@/components/admin-recent-lists";
 
 /** Presupuesto del segmento para completar una generacion manual en Vercel. */
 export const maxDuration = 120;
@@ -42,7 +42,7 @@ function creationMessage(creation?: string, step?: string): string | null {
 
 export const metadata = pageMetadata(
   "Administracion",
-  "Acceso privado al panel de Origen para revisar articulos, gestionar la cola de generacion y consultar el estado editorial y las metricas del sitio.",
+  "Acceso privado al panel de Origen para revisar articulos, gestionar la cola de generacion y consultar el estado editorial.",
   "/admin",
   false,
 );
@@ -105,98 +105,18 @@ export default async function AdminPage({
         </form>
       </header>
       <form action={createPublication} className="manual-publication">
-        <h2>Nueva publicacion</h2>
         <CreatePublicationButton />
         {message && <p role="status">{message}</p>}
         <CreationResultLogger creation={creation} step={step} />
       </form>
-      <dl className="stats-strip">
-        <div>
-          <dt>Intentos IA · 24 h</dt>
-          <dd>{dashboard.usage.length}</dd>
-        </div>
-        <div>
-          <dt>Tokens · 24 h</dt>
-          <dd>
-            {dashboard.usage.reduce(
-              (sum, usage) => sum + usage.input_tokens + usage.output_tokens,
-              0,
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Impresiones · 7 dias</dt>
-          <dd>
-            {dashboard.metrics.reduce(
-              (sum, metric) => sum + metric.impressions,
-              0,
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Clics · 7 dias</dt>
-          <dd>
-            {dashboard.metrics.reduce((sum, metric) => sum + metric.clicks, 0)}
-          </dd>
-        </div>
-      </dl>
-      <h2>Paginas recientes</h2>
-      <div className="table-scroll">
-        <table>
-          <caption>Ultimas 100 paginas</caption>
-          <thead>
-            <tr>
-              <th>Titulo</th>
-              <th>Estado</th>
-              <th>Calidad</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {dashboard.pages.map((page) => (
-              <tr key={page.id}>
-                <td>
-                  <Link href={`/admin/${page.id}`}>{page.title}</Link>
-                </td>
-                <td>{page.status}</td>
-                <td>{page.quality_score}/100</td>
-                <td>
-                  {(page.status === "scheduled" || page.status === "review") && (
-                    <form action={publishPage}>
-                      <input type="hidden" name="id" value={page.id} />
-                      <button className="secondary-button" type="submit">Publicar ahora</button>
-                    </form>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <h2>Cola reciente</h2>
-      <div className="table-scroll">
-        <table>
-          <caption>Ultimos 30 trabajos</caption>
-          <thead>
-            <tr>
-              <th>Trabajo</th>
-              <th>Estado</th>
-              <th>Intentos</th>
-              <th>Error</th>
-            </tr>
-          </thead>
-          <tbody>
-            {dashboard.jobs.map((job) => (
-              <tr key={job.id}>
-                <td>{job.id.slice(0, 8)}</td>
-                <td>{job.status}</td>
-                <td>{job.attempts}</td>
-                <td>{job.error_message ?? "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <AdminPagesList
+        key={JSON.stringify([dashboard.pages, dashboard.pagesCursor])}
+        initial={{ rows: dashboard.pages, nextCursor: dashboard.pagesCursor }}
+      />
+      <AdminJobsList
+        key={JSON.stringify([dashboard.jobs, dashboard.jobsCursor])}
+        initial={{ rows: dashboard.jobs, nextCursor: dashboard.jobsCursor }}
+      />
     </section>
   );
 }

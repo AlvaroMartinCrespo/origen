@@ -9,6 +9,8 @@ import { contentSchema, type Article } from "@/types/content";
 export { publishDuePages, publishPageNow } from "./operations";
 export {
   getAdminDashboard,
+  getAdminPages,
+  getAdminJobs,
   getReviewPage,
   archiveReviewedPage,
 } from "./admin";

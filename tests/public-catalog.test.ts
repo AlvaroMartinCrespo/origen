@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ collection: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/firebase", () => ({ hasDatabase: true, adminDatabase: () => ({ collection: mocks.collection }), documentKey: (key: string) => key }));
 vi.mock("@/modules/publishing/operations", () => ({ publishDuePages: vi.fn(), publishPageNow: vi.fn() }));
-vi.mock("@/modules/publishing/admin", () => ({ getAdminDashboard: vi.fn(), getReviewPage: vi.fn(), archiveReviewedPage: vi.fn() }));
+vi.mock("@/modules/publishing/admin", () => ({ getAdminDashboard: vi.fn(), getAdminPages: vi.fn(), getAdminJobs: vi.fn(), getReviewPage: vi.fn(), archiveReviewedPage: vi.fn() }));
 import { getPublishedPages } from "@/modules/publishing";
 
 const all = Array.from({ length: 130 }, (_, index) => {

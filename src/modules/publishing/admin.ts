@@ -1,91 +1,91 @@
 import "server-only";
 import { z } from "zod";
+import { FieldPath } from "firebase-admin/firestore";
 import { adminDatabase } from "@/lib/firebase";
 import { requireAdmin } from "@/lib/admin-auth";
 import { contentSchema } from "@/types/content";
 import { monitoredOperation } from "@/lib/monitoring/bots-monitor";
 
-/** Listados privados acotados del catalogo, cola y consumo; sin exponer claves ni payloads. */
+const ADMIN_BATCH_SIZE = 10;
+const cursorSchema = z.object({
+  date: z.string().min(1).max(100),
+  id: z.string().min(1).max(1500).refine((id) => !id.includes("/")),
+});
+export type AdminCursor = z.infer<typeof cursorSchema>;
+
+const adminPageSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  status: z.string(),
+  quality_score: z.number(),
+  updated_at: z.string(),
+});
+const adminJobSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  attempts: z.number(),
+  error_message: z.string().nullable(),
+  created_at: z.string(),
+});
+export type AdminPageRow = z.infer<typeof adminPageSchema>;
+export type AdminJobRow = z.infer<typeof adminJobSchema>;
+export type AdminBatch<T> = { rows: T[]; nextCursor: AdminCursor | null };
+
+/** Lee diez documentos y uno adicional para saber si queda otra pagina.
+ * El ID desempata las fechas iguales y el cursor evita releer las filas anteriores. */
+async function readAdminBatch<T>(
+  collection: "pages" | "generation_jobs",
+  dateField: "updated_at" | "created_at",
+  fields: string[],
+  parse: (value: unknown) => T,
+  after?: AdminCursor,
+): Promise<AdminBatch<T>> {
+  let query = adminDatabase()
+    .collection(collection)
+    .select(...fields)
+    .orderBy(dateField, "desc")
+    .orderBy(FieldPath.documentId(), "desc");
+  if (after) {
+    const cursor = cursorSchema.parse(after);
+    query = query.startAfter(cursor.date, cursor.id);
+  }
+  const result = await query.limit(ADMIN_BATCH_SIZE + 1).get();
+  const visible = result.docs.slice(0, ADMIN_BATCH_SIZE);
+  const last = visible.at(-1);
+  return {
+    rows: visible.map((document) => parse({ ...document.data(), id: document.id })),
+    nextCursor: result.docs.length > ADMIN_BATCH_SIZE && last
+      ? { date: z.string().parse(last.get(dateField)), id: last.id }
+      : null,
+  };
+}
+
+function readAdminPages(after?: AdminCursor) {
+  return readAdminBatch("pages", "updated_at", ["title", "status", "quality_score", "updated_at"], (value) => adminPageSchema.parse(value), after);
+}
+function readAdminJobs(after?: AdminCursor) {
+  return readAdminBatch("generation_jobs", "created_at", ["status", "attempts", "error_message", "created_at"], (value) => adminJobSchema.parse(value), after);
+}
+
+/** Cada lectura solicitada desde el navegador verifica la sesion. */
+export async function getAdminPages(after: AdminCursor): Promise<AdminBatch<AdminPageRow>> {
+  await requireAdmin();
+  return readAdminPages(cursorSchema.parse(after));
+}
+export async function getAdminJobs(after: AdminCursor): Promise<AdminBatch<AdminJobRow>> {
+  await requireAdmin();
+  return readAdminJobs(cursorSchema.parse(after));
+}
+
+/** Primer bloque de cada listado privado, sin consultas de metricas ni consumo. */
 export async function getAdminDashboard() {
   await requireAdmin();
-  const database = adminDatabase();
-  const [pages, jobs, usage, metrics] = await Promise.all([
-    database
-      .collection("pages")
-      .select("title", "status", "quality_score", "updated_at")
-      .orderBy("updated_at", "desc")
-      .limit(100)
-      .get(),
-    database
-      .collection("generation_jobs")
-      .select("status", "attempts", "error_message", "created_at")
-      .orderBy("created_at", "desc")
-      .limit(30)
-      .get(),
-    database
-      .collection("ai_usage")
-      .select("model", "input_tokens", "output_tokens", "created_at")
-      .where("created_at", ">=", new Date(Date.now() - 86400_000).toISOString())
-      .orderBy("created_at", "desc")
-      .limit(1000)
-      .get(),
-    database
-      .collection("metrics_daily")
-      .select("impressions", "clicks", "date")
-      .where(
-        "date",
-        ">=",
-        new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10),
-      )
-      .limit(1000)
-      .get(),
-  ]);
+  const [pages, jobs] = await Promise.all([readAdminPages(), readAdminJobs()]);
   return {
-    pages: z
-      .array(
-        z.object({
-          id: z.string(),
-          title: z.string(),
-          status: z.string(),
-          quality_score: z.number(),
-          updated_at: z.string(),
-        }),
-      )
-      .parse(
-        pages.docs.map((document) => ({ ...document.data(), id: document.id })),
-      ),
-    jobs: z
-      .array(
-        z.object({
-          id: z.string(),
-          status: z.string(),
-          attempts: z.number(),
-          error_message: z.string().nullable(),
-          created_at: z.string(),
-        }),
-      )
-      .parse(
-        jobs.docs.map((document) => ({ ...document.data(), id: document.id })),
-      ),
-    usage: z
-      .array(
-        z.object({
-          model: z.string(),
-          input_tokens: z.number(),
-          output_tokens: z.number(),
-          created_at: z.string(),
-        }),
-      )
-      .parse(usage.docs.map((document) => document.data())),
-    metrics: z
-      .array(
-        z.object({
-          impressions: z.number(),
-          clicks: z.number(),
-          date: z.string(),
-        }),
-      )
-      .parse(metrics.docs.map((document) => document.data())),
+    pages: pages.rows,
+    jobs: jobs.rows,
+    pagesCursor: pages.nextCursor,
+    jobsCursor: jobs.nextCursor,
   };
 }
 

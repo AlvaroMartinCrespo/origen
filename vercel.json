@@ -1,6 +1,16 @@
 {
   "crons": [
-    { "path": "/api/cron/daily", "schedule": "20 4 * * *" },
-    { "path": "/api/cron/measure", "schedule": "0 5 * * *" }
+    {
+      "path": "/api/cron/daily",
+      "schedule": "20 4 * * *"
+    },
+    {
+      "path": "/api/cron/daily-retry",
+      "schedule": "20 12 * * *"
+    },
+    {
+      "path": "/api/cron/measure",
+      "schedule": "0 5 * * *"
+    }
   ]
 }

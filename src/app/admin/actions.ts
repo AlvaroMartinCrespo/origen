@@ -9,8 +9,11 @@ import { createAdminSession, equalSecrets } from "@/lib/admin-session";
 import { requireAdmin } from "@/lib/admin-auth";
 import {
   archiveReviewedPage,
+  getAdminPages,
+  getAdminJobs,
   publishPageNow,
 } from "@/modules/publishing";
+import type { AdminCursor } from "@/modules/publishing/admin";
 import { runGenerationJob } from "@/modules/jobs";
 import { discoverTopics } from "@/modules/discovery";
 import { documentKey } from "@/lib/firebase";
@@ -138,4 +141,13 @@ export async function archivePage(form: FormData): Promise<void> {
   revalidatePath("/feed.xml");
   revalidatePath("/llms.txt");
   redirect("/admin");
+}
+
+/** Carga incremental privada; las consultas vuelven a verificar la sesion. */
+export async function loadAdminPages(cursor: AdminCursor) {
+  return getAdminPages(cursor);
+}
+
+export async function loadAdminJobs(cursor: AdminCursor) {
+  return getAdminJobs(cursor);
 }

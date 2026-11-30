@@ -1,6 +1,6 @@
 # Pipeline editorial
 
-Vercel ejecuta `/api/cron/daily` a partir de las 04:20 UTC. La ruta autentica antes de trabajar y encadena descubrimiento, generación y publicación en orden, reportando cada etapa a `bots-monitor`. Las rutas de cada etapa se conservan para operaciones manuales, pero ya no son cron independientes. La tarea diaria dispone de `maxDuration=120`; el plan de alojamiento debe admitir esa duración.
+Vercel ejecuta `/api/cron/daily` a partir de las 04:20 UTC y `/api/cron/daily-retry` a partir de las 12:20 UTC; ambas usan la misma reserva diaria. La ruta autentica antes de trabajar y encadena descubrimiento, generación y publicación en orden, reportando cada etapa a `bots-monitor`. Las rutas de cada etapa se conservan para operaciones manuales, pero ya no son cron independientes. La tarea diaria dispone de `maxDuration=120`; el plan de alojamiento debe admitir esa duración.
 
 ## 1. Solicitud editorial
 
@@ -36,7 +36,7 @@ No se comprueba semánticamente que cada cita sostenga todas las afirmaciones. *
 
 ## 5. Publicación
 
-El cron diario genera y publica en la misma ejecución. La reserva diaria de descubrimiento evita encolar más de una nueva solicitud automática por día UTC. La generación procesa un trabajo elegible por ejecución; los límites de cuota y reintentos siguen vigentes.
+El cron diario genera y publica en la misma ejecución. La reserva diaria de descubrimiento evita encolar más de una nueva solicitud automática por día UTC. La generación reclama por ID el trabajo reservado para ese día, sin consultar los índices de la cola ni recuperar trabajos antiguos. Una segunda ejecución no repite una publicación ya completada; los límites de cuota y reintentos siguen vigentes.
 
 `GET /api/cron/publish` se conserva para recuperar como máximo una programación antigua vencida por día UTC, sin pedir revisor. Los artículos antiguos en `review` no se publican masivamente: el administrador conserva el botón Publicar ahora, que también permite publicar los `scheduled` futuros sin esperar al cron. Las programaciones antiguas inválidas no se publican. La recuperación de una entrada histórica puede añadir una publicación al artículo nuevo del día.
 

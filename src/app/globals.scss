@@ -842,22 +842,21 @@ input[type="radio"] {
   border-radius: 4px;
   color: var(--ink);
 }
-.stats-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 24px;
-  padding-block: 24px;
-  border-block: 1px solid var(--line);
+.admin-list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
 }
-.stats-strip dt {
-  font-size: 12px;
+.admin-list-controls button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.admin-list-count {
   color: var(--muted);
-}
-.stats-strip dd {
+  font-size: 12px;
   margin: 0;
-  font-size: 28px;
-  font-variant-numeric: tabular-nums;
-  color: var(--green);
 }
 .admin-panel h2 {
   font-size: 20px;
@@ -1079,9 +1078,6 @@ td form {
   }
   .answer-summary {
     font-size: 18px;
-  }
-  .stats-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

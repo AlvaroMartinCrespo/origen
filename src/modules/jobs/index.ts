@@ -80,7 +80,7 @@ export async function enqueueGeneration(
 
 /**
  * Ejecuta una generacion respetando las cuotas y los reintentos compartidos.
- * @param jobId Identificador opcional del unico trabajo manual que puede ejecutarse.
+ * @param jobId Identificador opcional del unico trabajo solicitado (manual o diario).
  * @returns Estado de generacion e identificador del articulo cuando se ha creado.
  */
 export async function runGenerationJob(
@@ -213,4 +213,18 @@ export async function runGenerationJob(
     });
     return { status: "retry-or-failed", jobId: job.id, retry: willRetry };
   }
+}
+
+/** Ejecuta exclusivamente la reserva del dia, sin consultar la cola historica ni sus indices. */
+export async function runDailyGenerationJob(jobId: string): Promise<GenerationJobResult | { status: "already-published" | "daily-in-progress" | "daily-failed"; jobId: string }> {
+  if (!jobId) throw new Error("Falta el identificador de la reserva editorial diaria");
+  const result = await runGenerationJob(jobId);
+  if (result.status !== "idle") return result;
+  const job = await adminDatabase().collection("generation_jobs").doc(jobId).get();
+  if (job.get("status") === "completed" && typeof job.get("page_id") === "string")
+    return { status: "already-published", jobId };
+  if (job.get("status") === "running") return { status: "daily-in-progress", jobId };
+  if (job.get("status") === "pending") return { status: "deferred" };
+  logWarn("generation", "La reserva diaria no esta disponible para generar", { jobId, state: job.get("status") });
+  return { status: "daily-failed", jobId };
 }

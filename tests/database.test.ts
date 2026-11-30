@@ -43,7 +43,7 @@ vi.mock("@/lib/monitoring/bots-monitor", () => ({
 import { adminDatabase, documentKey } from "@/lib/firebase";
 import { env } from "@/lib/env";
 import { siteConfig } from "@/config/site";
-import { enqueueGeneration, runGenerationJob } from "@/modules/jobs";
+import { enqueueGeneration, runDailyGenerationJob, runGenerationJob } from "@/modules/jobs";
 import {
   claimGenerationJob,
   completeGeneration,
@@ -55,6 +55,8 @@ import { publishDuePages, publishPageNow } from "@/modules/publishing/operations
 import {
   archiveReviewedPage,
   getAdminDashboard,
+  getAdminPages,
+  getAdminJobs,
 } from "@/modules/publishing/admin";
 import {
   getPublishedPage,
@@ -181,6 +183,32 @@ describe.skipIf(!emulator)("Firestore: pipeline y publicacion diaria", () => {
     expect(await publishDuePages()).toEqual({ published: 0 });
     expect((await getPublishedPage(page.slug))?.publishedAt).toBe(page.published_at);
     expect((await getAdminDashboard()).pages).toHaveLength(1);
+  }, 20000);
+
+  it("pagina ambos listados privados de diez en diez incluso con fechas iguales", async () => {
+    const database = adminDatabase();
+    const date = "2026-11-30T04:20:00.000Z";
+    const batch = database.batch();
+    for (let i = 0; i < 25; i++) {
+      const id = String(i).padStart(2, "0");
+      batch.set(database.collection("pages").doc(id), { title: `Articulo ${i}`, status: "published", quality_score: 90, updated_at: date });
+      batch.set(database.collection("generation_jobs").doc(id), { status: "completed", attempts: 1, error_message: null, created_at: date });
+    }
+    await batch.commit();
+    const first = await getAdminDashboard();
+    expect(first.pages).toHaveLength(10);
+    expect(first.jobs).toHaveLength(10);
+    const secondPages = await getAdminPages(first.pagesCursor!);
+    const secondJobs = await getAdminJobs(first.jobsCursor!);
+    expect(secondPages.rows).toHaveLength(10);
+    expect(secondJobs.rows).toHaveLength(10);
+    const finalPages = await getAdminPages(secondPages.nextCursor!);
+    const finalJobs = await getAdminJobs(secondJobs.nextCursor!);
+    const expectedIds = Array.from({ length: 25 }, (_, i) => String(24 - i).padStart(2, "0"));
+    expect([...first.pages, ...secondPages.rows, ...finalPages.rows].map(row => row.id)).toEqual(expectedIds);
+    expect([...first.jobs, ...secondJobs.rows, ...finalJobs.rows].map(row => row.id)).toEqual(expectedIds);
+    expect(finalPages.nextCursor).toBeNull();
+    expect(finalJobs.nextCursor).toBeNull();
   }, 20000);
 
   it.each(["sources", "duplicate"])("rechaza %s sin guardar una pagina en revision", async (failure) => {
@@ -430,6 +458,21 @@ describe.skipIf(!emulator)("Firestore: pipeline y publicacion diaria", () => {
     expect(jobs.docs[0].get("payload.sources")).toEqual([]);
     expect(await discoverTopics()).toMatchObject({ queued: 0, status: "already-queued" });
   }, 20000);
+
+  it("publica el trabajo diario aunque exista una peticion antigua pendiente con error 429", async () => {
+    const old = await enqueueGeneration("Solicitud antigua pendiente con cuota", "actualidad", []);
+    const oldRef = adminDatabase().collection("generation_jobs").doc(documentKey(old.slug));
+    await oldRef.update({ attempts: 1, run_after: "2020-01-01T00:00:00.000Z", error_message: "Gemini HTTP 429" });
+    mocks.generate.mockResolvedValue({ content: { ...articleFixture(), sections: articleFixture().sections.map(section => ({ ...section, sourceUrls: [] })) }, inputTokens: 10, outputTokens: 20 });
+    const reservation = await discoverTopics();
+    expect(await runDailyGenerationJob(reservation.jobId)).toMatchObject({ status: "published" });
+    expect((await oldRef.get()).get("attempts")).toBe(1);
+    expect((await oldRef.get()).get("status")).toBe("pending");
+    expect((await discoverTopics()).jobId).toBe(reservation.jobId);
+    expect(await runDailyGenerationJob(reservation.jobId)).toMatchObject({ status: "already-published" });
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    expect((await getPublishedPages()).articles).toHaveLength(1);
+  });
 
   it("publica un analisis de texto sin inventar fuentes", async () => {
     mocks.generate.mockResolvedValue({ content: { ...articleFixture(), sections: articleFixture().sections.map(section => ({ ...section, sourceUrls: [] })) }, inputTokens: 10, outputTokens: 20 });

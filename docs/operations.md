@@ -16,6 +16,7 @@
 | Hora  | Operación                                                  |
 | ----- | ---------------------------------------------------------- |
 | 04:20 | `/api/cron/daily`: descubrir, generar y publicar en orden. |
+| 12:20 | `/api/cron/daily-retry`: recuperar la misma reserva si sigue pendiente y es elegible. |
 | 05:00 | `/api/cron/measure`: importar un lote de métricas.         |
 
 Vercel añade `Authorization: Bearer CRON_SECRET` si el secreto está configurado. No se permite ejecutar estos endpoints sin él. Con esta frecuencia, un backlog de más de una generación tarda varios días en vaciarse: aumentar frecuencia exige revisar plan, costes y presupuesto. Los trabajos no se procesan en un bucle serverless largo.
@@ -26,9 +27,9 @@ La tarea editorial tiene `maxDuration=120`; verificar que el plan permite esa du
 
 La generación manual y automática guarda y publica directamente el artículo válido en una transacción. No requiere aprobación ni revisor. Las fuentes son opcionales; las citas incluidas deben corresponder a material aportado. Los controles de sensibilidad y puntuación se registran como avisos, sin bloquear por revisión humana. Se rechazan respuestas inválidas, citas no respaldadas y duplicados detectados. Gemini, Firestore y cuota disponible siguen siendo necesarios.
 
-El cron diario reserva una nueva solicitud por día y procesa un trabajo elegible. Puede recuperar adicionalmente una programación antigua vencida válida por día. El botón Publicar ahora permanece en el listado y detalle de `scheduled` y `review` antiguos; ignora la fecha y no requiere aprobación. Los artículos antiguos en `review` no se publican en bloque.
+El cron diario reserva una nueva solicitud por día y procesa exclusivamente esa reserva por ID. Los trabajos antiguos pendientes se conservan para diagnóstico y no bloquean la reserva diaria. Puede recuperar adicionalmente una programación antigua vencida válida por día. El botón Publicar ahora permanece en el listado y detalle de `scheduled` y `review` antiguos; ignora la fecha y no requiere aprobación. Los artículos antiguos en `review` no se publican en bloque.
 
-Los cron se activan al desplegar en producción en Vercel con `CRON_SECRET`; comprueba en Settings > Cron Jobs que `/api/cron/daily` está habilitado. El horario es UTC y Hobby puede ejecutarlo en cualquier minuto de la hora. El log `Generacion diaria publicada` y `generationStatus: published` confirman una nueva publicación; una respuesta HTTP 200 sola no la garantiza. Vercel no reintenta automáticamente una invocación fallida; la cola de Origen recupera trabajos elegibles en futuras ejecuciones. No corren desde `npm run dev`. Para una ejecución extraordinaria, llamar al endpoint autenticado desde una herramienta segura, sin versionar secretos.
+Los cron se activan al desplegar en producción en Vercel con `CRON_SECRET`; comprueba en Settings > Cron Jobs que `/api/cron/daily` está habilitado. El horario es UTC y Hobby puede ejecutarlo en cualquier minuto de la hora. El log `Generacion diaria publicada` y `generationStatus: published` confirman una nueva publicación; una respuesta HTTP 200 sola no la garantiza. Vercel no reintenta automáticamente una invocación fallida; Origen configura una segunda ejecución diaria independiente; solo reintenta la reserva del mismo día si es elegible. No corren desde `npm run dev`. Para una ejecución extraordinaria, llamar al endpoint autenticado desde una herramienta segura, sin versionar secretos.
 
 ## Incidencias de trabajos
 
@@ -51,7 +52,7 @@ Esto no borra el consumo ya reservado. No reenviar el mismo tema creando slugs a
 
 `ADMIN_SECRET` es una credencial compartida de arranque, no una solución de cuentas multiusuario. Exigir un secreto aleatorio largo y HTTPS. La cookie es httpOnly, SameSite Strict, firmada y caduca en ocho horas. Rotar la clave invalida todas las sesiones. Las acciones se autentican en servidor y Next comprueba su origen.
 
-El panel presenta las últimas 100 páginas y 30 trabajos. Los totales de tokens y métricas se limitan a 1.000 filas por ventana: son información operativa de arranque, no un sistema de facturación. No hay editor de contenido todavía; los controles siguen visibles y el contenido o las referencias inválidas no se publican.
+El panel presenta inicialmente las últimas 10 páginas y 10 trabajos. Cada listado carga otros 10 mediante «Mostrar más», con un cursor de fecha e identificador; no consulta las métricas ni los totales de consumo. El registro de uso y las cuotas de IA siguen activos en el servidor. No hay editor de contenido todavía; los controles siguen visibles y el contenido o las referencias inválidas no se publican.
 
 ## Search Console
 
@@ -85,7 +86,7 @@ real al servicio desde este repositorio.
 
 El cliente envía `x-api-key` y `x-bot-name`. La primera petición crea el bot;
 cambiar el nombre crea otro. Cada evento o error actualiza también su señal de vida,
-por lo que los dos cron diarios y sus etapas no necesitan un ping separado ni `setInterval`.
+por lo que los cron diarios y sus etapas no necesitan un ping separado ni `setInterval`.
 Existe `reportPing(intervaloEnSegundos)` para un registro inicial con una frecuencia
 distinta: el intervalo solo se aplica al crear el bot, no actualiza bots existentes.
 

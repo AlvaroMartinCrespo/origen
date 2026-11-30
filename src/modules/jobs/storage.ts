@@ -58,7 +58,7 @@ export async function existingEditorialHistory(): Promise<{ title: string; summa
 
 /**
  * Reclama atomicamente un trabajo pendiente o caducado con cercado de reintentos.
- * @param jobId Identificador opcional que limita la reclamacion a una solicitud manual.
+ * @param jobId Identificador opcional que limita la reclamacion a una solicitud concreta.
  * @returns Trabajo reclamado o null si no hay uno elegible.
  */
 export async function claimGenerationJob(

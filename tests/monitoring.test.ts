@@ -9,7 +9,7 @@ const pipeline = vi.hoisted(() => ({
   publish: vi.fn(),
 }));
 vi.mock("@/modules/discovery", () => ({ discoverTopics: pipeline.discover }));
-vi.mock("@/modules/jobs", () => ({ runGenerationJob: pipeline.generate }));
+vi.mock("@/modules/jobs", () => ({ runDailyGenerationJob: pipeline.generate }));
 vi.mock("@/modules/publishing", () => ({ publishDuePages: pipeline.publish }));
 
 /** Credenciales ficticias y configuracion mutable para probar el cliente sin red. */
@@ -31,7 +31,7 @@ import { GET as daily } from "@/app/api/cron/daily/route";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  pipeline.discover.mockResolvedValue({ discovered: 0, queued: 1, slug: "seleccion-editorial", errors: [] });
+  pipeline.discover.mockResolvedValue({ discovered: 0, queued: 1, slug: "seleccion-editorial", jobId: "daily-job-id", errors: [] });
   pipeline.generate.mockResolvedValue({ status: "published", pageId: "page-id" });
   pipeline.publish.mockResolvedValue({ published: 0 });
 });
@@ -68,6 +68,7 @@ describe("bots-monitor", () => {
       status: "published",
       generationStatus: "published",
     });
+    expect(pipeline.generate).toHaveBeenCalledWith("daily-job-id");
     expect(pipeline.discover.mock.invocationCallOrder[0]).toBeLessThan(
       pipeline.generate.mock.invocationCallOrder[0],
     );
@@ -92,6 +93,28 @@ describe("bots-monitor", () => {
       headers: { authorization: `Bearer ${config.CRON_SECRET}` },
     }));
     expect(await response.json()).toMatchObject({ published: 1, generationStatus: "deferred" });
+  });
+  it("no deja que una consulta historica fallida invalide una nueva publicacion", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    pipeline.publish.mockRejectedValue(Object.assign(new Error("missing index"), { code: 9 }));
+    const response = await daily(new Request("https://origen.example/api/cron/daily", {
+      headers: { authorization: `Bearer ${config.CRON_SECRET}` },
+    }));
+    expect(await response.json()).toMatchObject({ published: 1, status: "published" });
+    const reports = fetchMock.mock.calls.map(([url, request]) => ({ url, ...JSON.parse(request.body) }));
+    expect(reports).toContainEqual(expect.objectContaining({ action: "publish_articles", details: { reason: "firestore-missing-index" } }));
+    expect(reports).toContainEqual(expect.objectContaining({ action: "daily_editorial_pipeline", url: expect.stringContaining("/api/event") }));
+  });
+  it("reutiliza la reserva en la segunda ejecucion sin publicar dos veces", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}")));
+    pipeline.discover.mockResolvedValue({ discovered: 0, queued: 0, jobId: "daily-job-id", errors: [] });
+    pipeline.generate.mockResolvedValue({ status: "already-published", jobId: "daily-job-id" });
+    const response = await daily(new Request("https://origen.example/api/cron/daily", {
+      headers: { authorization: `Bearer ${config.CRON_SECRET}` },
+    }));
+    expect(pipeline.generate).toHaveBeenCalledWith("daily-job-id");
+    expect(await response.json()).toMatchObject({ published: 0, status: "already-published" });
   });
   it("interrumpe el pipeline y reporta una excepcion sin publicarla ni exponer datos", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));

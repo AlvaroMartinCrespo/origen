@@ -25,7 +25,7 @@ export function CreatePublicationButton() {
       ) : (
         <Plus size={16} aria-hidden="true" />
       )}
-      {pending ? "Generando..." : "Crear publicacion"}
+      {pending ? "Generando..." : "Nueva publicación"}
     </button>
   );
 }
