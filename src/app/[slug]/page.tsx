@@ -12,7 +12,6 @@ import {
 } from "@/modules/publishing";
 import { relatedPages } from "@/modules/linking";
 import {
-  absoluteUrl,
   articleJsonLd,
   pageMetadata,
   serializeJsonLd,
@@ -70,7 +69,7 @@ export async function generateMetadata({
     authors: [
       {
         name: siteConfig.author.name,
-        url: absoluteUrl(siteConfig.author.path),
+        url: siteConfig.author.profileUrl,
       },
     ],
     keywords: article.content.entities,
@@ -80,7 +79,7 @@ export async function generateMetadata({
       type: "article",
       publishedTime: article.publishedAt,
       modifiedTime: article.updatedAt,
-      authors: [absoluteUrl(siteConfig.author.path)],
+      authors: [siteConfig.author.profileUrl],
       tags: article.content.entities,
       section: resolveTopic(article.topicSlug)?.name,
     },

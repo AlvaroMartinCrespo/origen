@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   authors: [
     {
       name: siteConfig.author.name,
-      url: `${siteConfig.url}${siteConfig.author.path}`,
+      url: siteConfig.author.profileUrl,
     },
   ],
   creator: siteConfig.author.name,

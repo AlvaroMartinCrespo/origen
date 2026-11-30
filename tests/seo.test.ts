@@ -45,7 +45,7 @@ describe("SEO y circulacion", () => {
   });
   it("no inventa FAQ ni altera las fechas reales", () => {
     const graph = articleJsonLd(article)["@graph"];
-    expect(graph).toHaveLength(2);
+    expect(graph).toHaveLength(3);
     expect(graph[0]).toMatchObject({
       dateModified: article.updatedAt,
       datePublished: article.publishedAt,
@@ -89,18 +89,26 @@ describe("SEO y circulacion", () => {
       mainEntity: { "@id": graph[0]["@id"] },
     });
   });
-  it("identifica a Alvaro Martin Crespo como autor personal con su foto y sus redes reales", () => {
+  it("identifica a Álvaro Martín Crespo como autor personal con su foto y sus redes reales", () => {
     const author = authorJsonLd();
     expect(author).toMatchObject({
       "@type": "Person",
-      name: "Alvaro Martin Crespo",
+      name: "Álvaro Martín Crespo",
       sameAs: [
+        "https://devalvaro.vercel.app/about",
         "https://www.linkedin.com/in/alvaromartincrespo/",
         "https://www.instagram.com/alvaro.martin.crespo.00/",
         "https://bsky.app/profile/alvaromartincrespo.bsky.social",
         "https://www.tiktok.com/@alvaro.martin.crespo",
+        "https://github.com/AlvaroMartinCrespo",
+        "https://x.com/ReactAlvaro",
         "https://devalvaro.vercel.app/",
       ],
+      alternateName: "AMC",
+      jobTitle: "Desarrollador Frontend",
+      worksFor: { "@type": "Organization", name: "DSS Network" },
+      address: { addressLocality: "Sevilla", addressCountry: "ES" },
+      url: "https://devalvaro.vercel.app/about",
       image: expect.stringContaining("/images/alvaro-martin-crespo.webp"),
     });
     expect(articleJsonLd(article)["@graph"][0]).toMatchObject({
@@ -108,7 +116,7 @@ describe("SEO y circulacion", () => {
       publisher: { "@id": expect.stringContaining("#organization") },
     });
     expect(pageMetadata("Titulo", "Descripcion", "/").authors).toEqual([
-      { name: author.name, url: author.url },
+      { name: author.name, url: "https://devalvaro.vercel.app/about" },
     ]);
   });
   it("describe el listado visible y sus migas sin crear enlaces a otras paginas", () => {

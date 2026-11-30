@@ -2,7 +2,7 @@ import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { siteConfig } from "@/config/site";
 
-/** Firma editorial compacta: el nombre es solo texto; los enlaces son las redes reales. */
+/** Firma editorial compacta: el nombre enlaza a la pagina personal del autor y despues van sus redes. */
 export function AuthorSignature() {
   const author = siteConfig.author;
   return (
@@ -23,7 +23,17 @@ export function AuthorSignature() {
       )}
       <div className="author-details">
         <p className="author-label">Por</p>
-        <p className="author-name">{author.name}</p>
+        <p className="author-name">
+          <a
+            href={author.profileUrl}
+            target="_blank"
+            rel="author noopener noreferrer"
+            aria-label={`${author.name} (se abre en una pestaña nueva)`}
+          >
+            {author.name}
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+        </p>
         {author.social.length > 0 && (
           <nav className="author-social" aria-label={`Redes de ${author.name}`}>
             {author.social.map((profile) => (

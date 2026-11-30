@@ -21,8 +21,14 @@ const site = vi.hoisted(() => ({
   language: "es",
   social: [],
   author: {
-    name: "Alvaro Martin Crespo",
+    name: "Álvaro Martín Crespo",
     path: "/sobre-origen#autor",
+    profileUrl: "https://devalvaro.vercel.app/about",
+    alternateName: "AMC",
+    jobTitle: "Desarrollador Frontend",
+    knowsAbout: ["React"],
+    worksFor: "DSS Network",
+    location: { locality: "Sevilla", country: "ES" },
     image: null as `/${string}` | null,
     social: [] as { name: string; url: string }[],
   },
@@ -83,9 +89,10 @@ describe("rutas SEO y GEO", () => {
     });
     const params = Promise.resolve({ slug: article.slug });
     const html = renderToStaticMarkup(await ArticlePage({ params }));
-    expect(html).toContain("Alvaro Martin Crespo");
-    expect(html).toContain('<p class="author-name">Alvaro Martin Crespo</p>');
-    expect(html).not.toMatch(/<a[^>]*class="author-name"/);
+    expect(html).toContain("Álvaro Martín Crespo");
+    expect(html).toMatch(
+      /<p class="author-name"><a href="https:\/\/devalvaro\.vercel\.app\/about" target="_blank" rel="author noopener noreferrer"[^>]*>Álvaro Martín Crespo<svg/,
+    );
     expect(html).not.toContain('href="/sobre-origen#autor"');
     expect(html).not.toContain("Generado con IA");
     expect(html).not.toContain("Sin revision humana registrada");
@@ -98,11 +105,11 @@ describe("rutas SEO y GEO", () => {
     expect(await generateMetadata({ params })).toMatchObject({
       authors: [
         {
-          name: "Alvaro Martin Crespo",
-          url: "https://origen.example/sobre-origen#autor",
+          name: "Álvaro Martín Crespo",
+          url: "https://devalvaro.vercel.app/about",
         },
       ],
-      openGraph: { authors: ["https://origen.example/sobre-origen#autor"] },
+      openGraph: { authors: ["https://devalvaro.vercel.app/about"] },
     });
   });
   it("conserva las fuentes cuando se han aportado al articulo", async () => {
@@ -158,7 +165,7 @@ describe("rutas SEO y GEO", () => {
       { name: "Perfil", url: "https://social.example/alvaro" },
     ];
     const configured = renderToStaticMarkup(createElement(AuthorSignature));
-    expect(configured).toContain('alt="Alvaro Martin Crespo"');
+    expect(configured).toContain('alt="Álvaro Martín Crespo"');
     expect(configured).toContain('width="64"');
     expect(configured).toContain('href="https://social.example/alvaro"');
     expect(configured).toContain('rel="me noopener noreferrer"');

@@ -21,7 +21,7 @@ export function pageMetadata(
     authors: [
       {
         name: siteConfig.author.name,
-        url: absoluteUrl(siteConfig.author.path),
+        url: siteConfig.author.profileUrl,
       },
     ],
     creator: siteConfig.author.name,
@@ -79,15 +79,28 @@ export function serializeJsonLd(value: unknown): string {
     .replace(/&/g, "\\u0026");
 }
 
-/** Identidad personal del autor, sin fotos ni perfiles que no se hayan facilitado. */
+/** Identidad personal del autor: `url` apunta a su pagina personal y `sameAs` agrupa sus perfiles reales. */
 export function authorJsonLd() {
   const author = siteConfig.author;
+  const sameAs = [
+    ...new Set([author.profileUrl, ...author.social.map((p) => p.url)]),
+  ];
   return {
     "@type": "Person",
     "@id": absoluteUrl(author.path),
     name: author.name,
-    url: absoluteUrl(author.path),
-    sameAs: author.social.map((profile) => profile.url),
+    alternateName: author.alternateName,
+    url: author.profileUrl,
+    mainEntityOfPage: author.profileUrl,
+    jobTitle: author.jobTitle,
+    knowsAbout: author.knowsAbout,
+    worksFor: { "@type": "Organization", name: author.worksFor },
+    address: {
+      "@type": "PostalAddress",
+      addressLocality: author.location.locality,
+      addressCountry: author.location.country,
+    },
+    sameAs,
     ...(author.image ? { image: absoluteUrl(author.image) } : {}),
   };
 }
@@ -109,6 +122,7 @@ export function organizationJsonLd() {
           width: 512,
           height: 512,
         },
+        founder: { "@id": absoluteUrl(siteConfig.author.path) },
         sameAs: siteConfig.social.map((profile) => profile.url),
       },
       {
@@ -238,14 +252,17 @@ export function articleJsonLd(article: Article) {
       {
         "@type": "Article",
         "@id": `${url}#article`,
+        url,
         headline: article.content.title,
         description: article.content.metaDescription,
         image: {
           "@type": "ImageObject",
+          "@id": `${url}#primaryimage`,
           url: absoluteUrl("/images/og-cover.jpg"),
           width: 1200,
           height: 630,
         },
+        thumbnailUrl: absoluteUrl("/images/og-cover.jpg"),
         keywords: article.content.entities.join(", "),
         articleSection: topic?.name ?? article.topicSlug,
         articleBody: [
@@ -258,14 +275,30 @@ export function articleJsonLd(article: Article) {
         datePublished: article.publishedAt,
         dateModified: article.updatedAt,
         inLanguage: "es-ES",
-        mainEntityOfPage: url,
+        mainEntityOfPage: { "@type": "WebPage", "@id": `${url}#webpage` },
+        isPartOf: { "@id": `${url}#webpage` },
         author: authorJsonLd(),
+        creator: { "@id": absoluteUrl(siteConfig.author.path) },
         publisher: { "@id": absoluteUrl("/#organization") },
         citation: article.sources.map((source) => source.url),
         isAccessibleForFree: true,
       },
       {
+        "@type": "WebPage",
+        "@id": `${url}#webpage`,
+        url,
+        name: article.content.metaTitle,
+        description: article.content.metaDescription,
+        inLanguage: "es-ES",
+        isPartOf: { "@id": absoluteUrl("/#website") },
+        primaryImageOfPage: { "@id": `${url}#primaryimage` },
+        breadcrumb: { "@id": `${url}#breadcrumb` },
+        datePublished: article.publishedAt,
+        dateModified: article.updatedAt,
+      },
+      {
         "@type": "BreadcrumbList",
+        "@id": `${url}#breadcrumb`,
         itemListElement: [
           {
             "@type": "ListItem",
@@ -291,6 +324,9 @@ export function articleJsonLd(article: Article) {
         ? [
             {
               "@type": "FAQPage",
+              "@id": `${url}#faq`,
+              inLanguage: "es-ES",
+              isPartOf: { "@id": `${url}#webpage` },
               mainEntity: article.content.faq.map((entry) => ({
                 "@type": "Question",
                 name: entry.question,

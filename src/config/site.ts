@@ -10,9 +10,27 @@ export const siteConfig = {
   language: "es",
   author: {
     /** Nombre publico del autor y responsable editorial. */
-    name: "Alvaro Martin Crespo",
-    /** Identificador canonico del autor en metadatos y JSON-LD; la firma visible no enlaza a el. */
+    name: "Álvaro Martín Crespo",
+    /** Nombre corto con el que ya se le conoce en su portfolio. */
+    alternateName: "AMC",
+    /** Puesto y especialidades; coinciden con las de su portfolio para reforzar la entidad. */
+    jobTitle: "Desarrollador Frontend",
+    knowsAbout: [
+      "React",
+      "LitElement",
+      "JavaScript",
+      "Python",
+      "HTML",
+      "CSS",
+      "Angular",
+    ] as string[],
+    worksFor: "DSS Network",
+    /** Localidad publica, sin direccion postal. */
+    location: { locality: "Sevilla", country: "ES" },
+    /** Ancla local de la responsabilidad editorial; sirve de @id estable del autor en JSON-LD. */
     path: "/sobre-origen#autor",
+    /** Pagina personal del autor: destino del nombre en la firma, `Person.url` y metadatos. */
+    profileUrl: "https://devalvaro.vercel.app/about",
     /** Ruta local al retrato en public. */
     image: "/images/alvaro-martin-crespo.webp" as `/${string}` | null,
     /** Perfiles personales reales; se muestran en la firma y en Person.sameAs. */
@@ -33,6 +51,8 @@ export const siteConfig = {
         name: "TikTok",
         url: "https://www.tiktok.com/@alvaro.martin.crespo",
       },
+      { name: "GitHub", url: "https://github.com/AlvaroMartinCrespo" },
+      { name: "X", url: "https://x.com/ReactAlvaro" },
       { name: "Portfolio", url: "https://devalvaro.vercel.app/" },
     ] as {
       /** Nombre de la red. */ name: string;
