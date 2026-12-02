@@ -14,11 +14,12 @@ export async function GET(request: Request) {
     const discovery = await monitoredOperation("discover_topics", discoverTopics);
     logInfo("cron", "Reserva editorial diaria", { jobId: discovery.jobId, queued: discovery.queued });
     const generation = await monitoredOperation("generate_article", () => runDailyGenerationJob(discovery.jobId));
-    // Las publicaciones nuevas ya estan guardadas. Una consulta historica opcional
-    // no puede convertir una publicacion correcta en un fallo del cron.
+    // Las publicaciones nuevas ya estan guardadas. La recuperacion de programaciones
+    // antiguas es opcional: si falla solo se registra en los logs privados y no se
+    // envia al monitor, porque no impide que el pipeline diario funcione.
     let historicalPublished = 0;
     try {
-      const publication = await monitoredOperation("publish_articles", publishDuePages);
+      const publication = await publishDuePages();
       historicalPublished = publication.published;
     } catch (error) {
       logError("cron", error, { phase: "historical-publication", jobId: discovery.jobId });

@@ -54,7 +54,7 @@ describe("bots-monitor", () => {
     expect(pipeline.publish).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  it("encadena las tres etapas y reporta cada una antes de terminar el cron", async () => {
+  it("encadena las etapas y reporta las criticas antes de terminar el cron", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
     vi.stubGlobal("fetch", fetchMock);
     const response = await daily(
@@ -81,7 +81,6 @@ describe("bots-monitor", () => {
     expect(events).toEqual([
       "discover_topics",
       "generate_article",
-      "publish_articles",
       "daily_editorial_pipeline",
     ]);
   });
@@ -103,7 +102,7 @@ describe("bots-monitor", () => {
     }));
     expect(await response.json()).toMatchObject({ published: 1, status: "published" });
     const reports = fetchMock.mock.calls.map(([url, request]) => ({ url, ...JSON.parse(request.body) }));
-    expect(reports).toContainEqual(expect.objectContaining({ action: "publish_articles", details: { reason: "firestore-missing-index" } }));
+    expect(reports.some((report) => report.action === "publish_articles")).toBe(false);
     expect(reports).toContainEqual(expect.objectContaining({ action: "daily_editorial_pipeline", url: expect.stringContaining("/api/event") }));
   });
   it("reutiliza la reserva en la segunda ejecucion sin publicar dos veces", async () => {
